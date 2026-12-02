@@ -76,15 +76,20 @@ function batch(amount = 100_000): SettlementBatchResponse {
 function renderFinance(props: {
   simplified: NetDebtPair[];
   transfers: TransferResponse[];
+  debtsReady?: boolean;
+  transfersReady?: boolean;
 }) {
   return render(
     <PortalFinance
       tenantId="tenant-1"
       member={member}
+      debtsReady={props.debtsReady ?? true}
+      transfersReady={props.transfersReady ?? true}
       simplified={props.simplified}
       transfers={props.transfers}
       refreshKey={0}
       onChanged={() => {}}
+      onRetry={() => {}}
     />,
   );
 }
@@ -100,6 +105,83 @@ describe("<PortalFinance>", () => {
     });
     expect(screen.getByText("share.portal.finance.receiveTitle")).toBeTruthy();
     expect(screen.getAllByText("Them").length).toBeGreaterThan(0);
+  });
+
+  it("offers only the net pay action for a reciprocal pair", async () => {
+    settlementApi.list = mock(() => Promise.resolve([])) as unknown as typeof settlementApi.list;
+
+    renderFinance({
+      simplified: [{ ...owed, net_amount: 20_000 }],
+      transfers: [
+        transfer({
+          id: "out-1",
+          from_member_id: "member-me",
+          to_member_id: "member-them",
+          created_by: "member-me",
+          amount: 100_000,
+          remaining_amount: 100_000,
+          status: "pending",
+        }),
+        transfer({
+          id: "in-1",
+          amount: 80_000,
+          remaining_amount: 80_000,
+          status: "pending",
+        }),
+      ],
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText("share.portal.finance.pay")).toBeTruthy();
+    });
+    expect(screen.queryByText("share.portal.ivePaid")).toBeNull();
+  });
+
+  it("never claims settled when the balance request failed", () => {
+    settlementApi.list = mock(() => Promise.resolve([])) as unknown as typeof settlementApi.list;
+
+    renderFinance({ simplified: [], transfers: [], debtsReady: false });
+
+    expect(
+      screen.getByText("share.portal.home.debtsUnavailable"),
+    ).toBeTruthy();
+    expect(screen.queryByText("share.portal.settled")).toBeNull();
+  });
+
+  it("shows what to pay and what to receive when the net is zero", async () => {
+    settlementApi.list = mock(() => Promise.resolve([])) as unknown as typeof settlementApi.list;
+
+    renderFinance({
+      simplified: [
+        { ...owed, net_amount: 100_000 },
+        { ...receivable, net_amount: 100_000 },
+      ],
+      transfers: [],
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText("share.portal.home.toPay")).toBeTruthy();
+    });
+    expect(screen.getByText(/share\.portal\.home\.toReceive/)).toBeTruthy();
+    expect(screen.queryByText("share.portal.settled")).toBeNull();
+  });
+
+  it("keeps the net pay QR available when transfer details fail", async () => {
+    settlementApi.list = mock(() => Promise.resolve([])) as unknown as typeof settlementApi.list;
+
+    renderFinance({
+      simplified: [owed],
+      transfers: [],
+      transfersReady: false,
+    });
+
+    await waitFor(() => {
+      expect(
+        screen.getAllByText("share.portal.finance.detailsUnavailable").length,
+      ).toBeGreaterThan(0);
+    });
+    expect(screen.getByText("share.portal.finance.pay")).toBeTruthy();
+    expect(screen.queryByText("share.portal.settled")).toBeNull();
   });
 
   it("confirms the amount the receiver entered, not the whole batch", async () => {
@@ -177,6 +259,30 @@ describe("<PortalFinance>", () => {
 
     await waitFor(() => {
       expect(paymentApi.approvePayment).toHaveBeenCalledWith(
+        "tenant-1",
+        "reported-1",
+      );
+    });
+  });
+
+  it("rejects a reported transfer without entering an amount", async () => {
+    settlementApi.list = mock(() => Promise.resolve([])) as unknown as typeof settlementApi.list;
+    paymentApi.rejectPayment = mock(() => Promise.resolve()) as unknown as typeof paymentApi.rejectPayment;
+
+    renderFinance({
+      simplified: [receivable],
+      transfers: [transfer({ id: "reported-1" })],
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText("share.portal.finance.claimedBy")).toBeTruthy();
+    });
+    fireEvent.click(screen.getByTestId("confirm-open-member-them"));
+    const dialog = screen.getByTestId("receipt-dialog");
+    fireEvent.click(within(dialog).getByText("share.portal.reject"));
+
+    await waitFor(() => {
+      expect(paymentApi.rejectPayment).toHaveBeenCalledWith(
         "tenant-1",
         "reported-1",
       );

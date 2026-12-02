@@ -71,7 +71,7 @@ export const profile: Dictionary = {
   'profile.notifications.inApp.desc': 'Hộp thư chính. Kênh này không thể tắt.',
   'profile.notifications.telegram.title': 'Telegram',
   'profile.notifications.telegram.ready': 'Đã liên kết và sẵn sàng nhận tin nhắn.',
-  'profile.notifications.telegram.notLinked': 'Liên kết Telegram trong phần cài đặt của nhóm để dùng kênh này.',
+  'profile.notifications.telegram.notLinked': 'Kết nối Telegram để dùng kênh này.',
   'profile.notifications.telegram.unavailable': 'Hệ thống chưa cấu hình Telegram.',
   'profile.notifications.email.title': 'Email',
   'profile.notifications.email.ready': 'Gửi tới email của tài khoản.',

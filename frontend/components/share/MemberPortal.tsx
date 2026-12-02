@@ -11,30 +11,9 @@ import {
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import {
-  ArrowDownRight,
-  ArrowUpRight,
-  Bell,
-  CalendarDays,
-  CheckCircle2,
-  ClipboardCheck,
-  KeyRound,
-  Loader2,
-  QrCode,
-  Receipt,
-  Send,
-  Sparkles,
-  Wallet,
-  XCircle,
-} from "lucide-react";
+import { CheckCircle2, Loader2, Receipt, Wallet } from "lucide-react";
 
 import { Button } from "@/components/members/ui/button";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/cash-out/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -43,6 +22,7 @@ import {
   DialogTitle,
 } from "@/components/finance/ui/dialog";
 import { PortalFinance } from "./parts/PortalFinance";
+import { PortalHome } from "./parts/PortalHome";
 import { CopilotKitBoundary } from "@/components/CopilotKitBoundary";
 import { PageTransition } from "@/components/motion/PageTransition";
 import {
@@ -50,7 +30,6 @@ import {
   useCopilotSession,
 } from "@/lib/context/copilot-session-context";
 import { MyPinForm } from "@/components/settings/group/MyPinForm";
-import { SimpleTransferQrModal } from "@/components/transactions/SimpleTransferQrModal";
 import { QuickActionOverlay } from "@/components/QuickActionOverlay";
 import {
   QuickActionProvider,
@@ -58,14 +37,12 @@ import {
 } from "@/components/parts/context/quick-action-context";
 import { useAuth } from "@/components/cash-out/context/auth";
 import { useLocale } from "@/components/members/context/locale-context";
-import { netPositionFromDebtPairs } from "@/components/members/helpers/net-position";
 import { tenantApi } from "@/components/settings/api/tenant";
 import { formatVnd } from "@/lib/api";
 import {
   cashOutApi,
   eventApi,
   memberApi,
-  paymentApi,
   settlementApi,
   transferApi,
 } from "@/lib/api";
@@ -83,15 +60,20 @@ import type { EventListResponse } from "@/components/events/types/event";
 import type { NetDebtPair } from "@/components/members/types/settlement";
 import { PortalCalendar } from "./parts/PortalCalendar";
 import { EventStatusPill } from "@/components/events/EventStatusPill";
-import { PortalDonutCard } from "./parts/PortalCharts";
-import { PortalIncomingEventCard } from "./parts/PortalIncomingEventCard";
 import { PortalEventDetail } from "./parts/PortalEventDetail";
 import { PortalExpenseDetail } from "./parts/PortalExpenseDetail";
+import {
+  getCashOutMemberSlots,
+  hasExtraSlots,
+} from "@/components/cash-out/helpers/cash-out-helpers";
 import { PortalNotifications } from "./parts/PortalNotifications";
+import { PortalSettings } from "./parts/PortalSettings";
 import { PortalNotificationsBell } from "./parts/PortalNotificationsBell";
 import { PortalPager, paginate } from "./parts/portal-pager";
+import { memberShareWithSlots } from "./parts/portal-slots";
 import {
   PortalMobileHeader,
+  PortalMobileNav,
   PortalRail,
   portalViewMeta,
   type PortalView,
@@ -167,8 +149,6 @@ function MemberPortalInner({
   const [members, setMembers] = useState<MemberResponse[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [refreshKey, setRefreshKey] = useState(0);
-  const [processingId, setProcessingId] = useState<string | null>(null);
-  const [qrTransfer, setQrTransfer] = useState<TransferResponse | null>(null);
   const [selectedExpense, setSelectedExpense] =
     useState<CashOutResponse | null>(null);
   const [selectedEventId, setSelectedEventId] = useState<string | null>(
@@ -178,14 +158,13 @@ function MemberPortalInner({
   const activeView = initialView;
   const [isRailCollapsed, setIsRailCollapsed] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
+  const [debtsReady, setDebtsReady] = useState(false);
+  const [transfersReady, setTransfersReady] = useState(false);
   const [expensesPage, setExpensesPage] = useState(1);
-  const [historyPage, setHistoryPage] = useState(1);
-  const [paymentsPage, setPaymentsPage] = useState(1);
   const [eventsPage, setEventsPage] = useState(1);
   const [membersPage, setMembersPage] = useState(1);
   const [pinOpen, setPinOpen] = useState(false);
   const mainRef = useRef<HTMLDivElement>(null);
-  const hasLoaded = useRef(false);
   // The rail is the desktop navigation; the mobile top bar is below md.
   // Mount the bell in exactly one of them so its poll runs once.
   const isDesktopNav = useMediaQuery("(min-width: 768px)");
@@ -231,7 +210,6 @@ function MemberPortalInner({
 
   useEffect(() => {
     let cancelled = false;
-    if (!hasLoaded.current) setIsLoading(true);
 
     void Promise.allSettled([
       tenantApi.get(tenantId),
@@ -256,14 +234,17 @@ function MemberPortalInner({
       ] = results;
 
       if (tenantRes.status === "fulfilled") setTenantName(tenantRes.value.name);
-      if (simplifiedRes.status === "fulfilled")
+      if (simplifiedRes.status === "fulfilled") {
         setSimplified(simplifiedRes.value);
+      }
+      setDebtsReady(simplifiedRes.status === "fulfilled");
       if (expenseRes.status === "fulfilled") setExpenses(expenseRes.value);
-      if (transferRes.status === "fulfilled")
+      if (transferRes.status === "fulfilled") {
         setTransfers(transferRes.value);
+      }
+      setTransfersReady(transferRes.status === "fulfilled");
       if (eventRes.status === "fulfilled") setEvents(eventRes.value);
       if (memberRes.status === "fulfilled") setMembers(memberRes.value);
-      hasLoaded.current = true;
       setIsLoading(false);
     });
 
@@ -272,20 +253,6 @@ function MemberPortalInner({
     };
   }, [tenantId, refreshKey]);
 
-  const position = useMemo(() => {
-    const owedToYou = simplified
-      .filter((debt) => debt.to_member_id === member.id)
-      .reduce((total, debt) => total + debt.net_amount, 0);
-    const youOwe = simplified
-      .filter((debt) => debt.from_member_id === member.id)
-      .reduce((total, debt) => total + debt.net_amount, 0);
-    return {
-      owedToYou,
-      youOwe,
-      net: netPositionFromDebtPairs(simplified, member.id),
-    };
-  }, [simplified, member.id]);
-  const net = position.net;
   // PIN-only ghosts have no User row, and event RSVP requires a verified
   // account. Hide the write controls rather than let them 401.
   const canRsvp = Boolean(member.user_id);
@@ -323,56 +290,6 @@ function MemberPortalInner({
     [myExpenses, member.id],
   );
 
-  const openMemberTransfers = useMemo(
-    () =>
-      transfers.filter(
-        (transfer) =>
-          // A top-up / overpayment credit has no sender: it is not a member
-          // paying this one, so it never belongs in the payment lists.
-          Boolean(transfer.from_member_id) &&
-          (transfer.from_member_id === member.id ||
-            transfer.to_member_id === member.id) &&
-          ["pending", "progressing", "partially_paid"].includes(
-            transfer.status,
-          ),
-      ),
-    [transfers, member.id],
-  );
-
-  // What the member can act on: money they still owe, or a payment they must
-  // confirm. Everything else is waiting on the counterparty.
-  const actionableTransfers = useMemo(
-    () =>
-      openMemberTransfers.filter(
-        (transfer) =>
-          (transfer.from_member_id === member.id &&
-            transfer.status !== "progressing") ||
-          (transfer.to_member_id === member.id &&
-            transfer.status === "progressing"),
-      ),
-    [openMemberTransfers, member.id],
-  );
-
-  const waitingTransfers = useMemo(
-    () =>
-      openMemberTransfers.filter(
-        (transfer) => !actionableTransfers.includes(transfer),
-      ),
-    [openMemberTransfers, actionableTransfers],
-  );
-
-  const completedTransfers = useMemo(
-    () =>
-      transfers.filter(
-        (transfer) =>
-          Boolean(transfer.from_member_id) &&
-          transfer.status === "completed" &&
-          (transfer.from_member_id === member.id ||
-            transfer.to_member_id === member.id),
-      ),
-    [transfers, member.id],
-  );
-
   const directory = useMemo(
     () =>
       members
@@ -380,59 +297,6 @@ function MemberPortalInner({
         .sort((a, b) => a.name.localeCompare(b.name)),
     [members],
   );
-
-  const openEvents = useMemo(
-    () =>
-      events
-        .filter((event) => event.status === "open")
-        .sort((a, b) => (a.start_time ?? "").localeCompare(b.start_time ?? "")),
-    [events],
-  );
-
-  const expensesView = paginate(myExpenses, expensesPage, 6);
-  const historyView = paginate(completedTransfers, historyPage, 5);
-  const paymentsView = paginate(actionableTransfers, paymentsPage, 5);
-  const eventsView = paginate(events, eventsPage, 6);
-  const membersView = paginate(directory, membersPage, 6);
-
-  const spendByCategory = useMemo(() => {
-    const byCategory = new Map<string, number>();
-    for (const expense of myExpenses) {
-      if (expense.status === "pending_approval" || expense.status === "cancelled") {
-        continue;
-      }
-      const share = expense.line_items.reduce(
-        (total, line) =>
-          total +
-          (line.splits.find((split) => split.member_id === member.id)
-            ?.share_amount ?? 0),
-        0,
-      );
-      if (share <= 0) continue;
-      const category = expense.category || "other";
-      byCategory.set(category, (byCategory.get(category) ?? 0) + share);
-    }
-    return [...byCategory.entries()]
-      .map(([category, value]) => ({
-        name: t(`cashOut.category.${category}`),
-        value,
-      }))
-      .sort((a, b) => b.value - a.value);
-  }, [myExpenses, member.id, t]);
-
-  const positionData = useMemo(
-    () =>
-      [
-        { name: t("share.portal.owedToYou"), value: position.owedToYou },
-        { name: t("share.portal.youOwe"), value: position.youOwe },
-      ].filter((entry) => entry.value > 0),
-    [position.owedToYou, position.youOwe, t],
-  );
-
-  const nextEvent = openEvents[0] ?? null;
-  const nextEventDate = nextEvent
-    ? formatEventDate(nextEvent.start_time, intlLocale)
-    : "";
 
   const myShare = (expense: CashOutResponse) =>
     expense.line_items.reduce(
@@ -443,29 +307,25 @@ function MemberPortalInner({
       0,
     );
 
-  const handleTransferAction = async (
-    transfer: TransferResponse,
-    action: "request" | "approve" | "reject",
-  ) => {
-    setProcessingId(transfer.id);
-    try {
-      if (action === "request") {
-        await paymentApi.requestReview(tenantId, transfer.id);
-        toast.success(t("finance.transfer.reviewSent"));
-      } else if (action === "approve") {
-        await paymentApi.approvePayment(tenantId, transfer.id);
-        toast.success(t("finance.transfer.approved"));
-      } else {
-        await paymentApi.rejectPayment(tenantId, transfer.id);
-        toast.success(t("finance.transfer.rejected"));
-      }
-      refresh();
-    } catch {
-      toast.error(t("share.portal.loadFailed"));
-    } finally {
-      setProcessingId(null);
-    }
+  const myExtraSlots = (expense: CashOutResponse) => {
+    const summary = getCashOutMemberSlots(expense).get(member.id);
+    return hasExtraSlots(summary) ? summary! : null;
   };
+
+  const expensesView = paginate(myExpenses, expensesPage, 6);
+  const eventsView = paginate(events, eventsPage, 6);
+  const membersView = paginate(directory, membersPage, 6);
+
+  const expenseTitles = useMemo(
+    () =>
+      Object.fromEntries(
+        expenses.map((expense) => [
+          expense.id,
+          expense.title || expense.category,
+        ]),
+      ),
+    [expenses],
+  );
 
   const handleVote = async (eventId: string, vote: "yes" | "no") => {
     try {
@@ -516,7 +376,7 @@ function MemberPortalInner({
           isCollapsed={isRailCollapsed}
           onToggleCollapse={() => setIsRailCollapsed((value) => !value)}
           onSelect={selectView}
-          onChangePin={() => setPinOpen(true)}
+          onCreateExpense={() => open("expense")}
           onLogout={handleLogout}
           notifications={isDesktopNav ? notificationsBell : undefined}
         />
@@ -527,14 +387,13 @@ function MemberPortalInner({
             memberName={member.name}
             active={activeView}
             onSelect={selectView}
-            onChangePin={() => setPinOpen(true)}
             onLogout={handleLogout}
             notifications={isDesktopNav ? undefined : notificationsBell}
           />
 
           <div
             ref={mainRef}
-            className="custom-scrollbar relative z-0 flex-1 overflow-visible px-3 pb-[calc(5rem+env(safe-area-inset-bottom))] pt-4 md:h-full md:overflow-y-auto md:px-6 md:pb-6 md:pt-5"
+            className="custom-scrollbar relative z-0 flex-1 overflow-visible px-3 pb-[calc(7rem+env(safe-area-inset-bottom))] pt-4 md:h-full md:overflow-y-auto md:px-6 md:pb-6 md:pt-5"
           >
             <div className="mb-4 flex items-start justify-between gap-3">
               <div className="min-w-0">
@@ -553,162 +412,40 @@ function MemberPortalInner({
 
             <PageTransition>
             {activeView === "overview" ? (
-              <>
-                <div className="grid gap-4 lg:grid-cols-5">
-                  <Card className="duo-glass rounded-[var(--duo-radius)] lg:col-span-3">
-                    <CardContent className="p-5">
-                      <p className="text-xs font-medium text-muted-foreground">
-                        {t("share.portal.position")}
-                      </p>
-                      {isLoading ? (
-                        <div className="mt-3 h-9 w-40 animate-pulse rounded-md bg-muted" />
-                      ) : (
-                        <>
-                          <p
-                            className={`mt-2 flex items-center gap-2 text-3xl font-semibold tracking-tight tabular-nums ${
-                              net > 0
-                                ? "text-accent"
-                                : net < 0
-                                  ? "text-destructive"
-                                  : "text-foreground"
-                            }`}
-                          >
-                            {net === 0 ? (
-                              t("share.portal.settled")
-                            ) : (
-                              <>
-                                {net > 0 ? (
-                                  <ArrowDownRight className="h-6 w-6" />
-                                ) : (
-                                  <ArrowUpRight className="h-6 w-6" />
-                                )}
-                                {formatVnd(Math.abs(net))}
-                              </>
-                            )}
-                          </p>
-                          <p className="mt-1 text-sm text-muted-foreground">
-                            {net > 0
-                              ? t("share.portal.owedToYou")
-                              : net < 0
-                                ? t("share.portal.youOwe")
-                                : t("share.portal.settled")}
-                          </p>
-                          <p className="mt-2 text-xs text-muted-foreground">
-                            {t("share.portal.owedToYou")}:{" "}
-                            {formatVnd(position.owedToYou)} ·{" "}
-                            {t("share.portal.youOwe")}:{" "}
-                            {formatVnd(position.youOwe)}
-                          </p>
-                        </>
-                      )}
-
-                      <div className="mt-4 flex flex-wrap gap-2">
-                        <Button
-                          className="h-9 rounded-lg"
-                          onClick={() => selectView("settle")}
-                        >
-                          <QrCode className="mr-2 h-4 w-4" />
-                          {t("share.portal.settleUp")}
-                        </Button>
-                        <Button
-                          variant="outline"
-                          className="h-9 rounded-lg"
-                          onClick={() => setPinOpen(true)}
-                        >
-                          <KeyRound className="mr-2 h-4 w-4" />
-                          {t("share.portal.changePin")}
-                        </Button>
-                      </div>
-                    </CardContent>
-                  </Card>
-
-                  <Card className="duo-glass rounded-[var(--duo-radius)] lg:col-span-2">
-                    <CardHeader className="px-4 pb-2 pt-4">
-                      <CardTitle className="text-xs font-medium text-muted-foreground">
-                        {t("quickAction.title")}
-                      </CardTitle>
-                    </CardHeader>
-                    <CardContent className="space-y-1.5 p-3 pt-1">
-                      <PortalAction
-                        icon={Receipt}
-                        label={t("share.portal.submitExpense")}
-                        hint={t("share.portal.submitExpenseHint")}
-                        onClick={() => open("expense")}
-                      />
-                      <PortalAction
-                        icon={Sparkles}
-                        label={t("share.portal.settleUp")}
-                        hint={t("share.portal.settleHint")}
-                        onClick={() => selectView("settle")}
-                      />
-                    </CardContent>
-                  </Card>
-                </div>
-
-                <div className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                  <OverviewCard
-                    icon={ClipboardCheck}
-                    label={t("share.portal.pendingApprovals")}
-                    value={myPendingApprovals.length}
-                    openLabel={t("share.portal.open")}
-                    onClick={() => selectView("expenses")}
-                  />
-                  <OverviewCard
-                    icon={Send}
-                    label={t("share.portal.needsAction")}
-                    value={actionableTransfers.length}
-                    openLabel={t("share.portal.open")}
-                    onClick={() => selectView("payments")}
-                  />
-                  <OverviewCard
-                    icon={CalendarDays}
-                    label={t("share.portal.events")}
-                    value={openEvents.length}
-                    openLabel={t("share.portal.open")}
-                    onClick={() => selectView("events")}
-                  />
-                  <OverviewCard
-                    icon={Bell}
-                    label={t("share.portal.notifications")}
-                    value={unreadCount}
-                    openLabel={t("share.portal.open")}
-                    onClick={() => selectView("notifications")}
-                  />
-                </div>
-
-                <div className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-                  <PortalIncomingEventCard
-                    event={nextEvent}
-                    dateLabel={nextEventDate}
-                    onOpen={(eventId) => setSelectedEventId(eventId)}
-                    onBrowse={() => selectView("events")}
-                  />
-                  <PortalDonutCard
-                    title={t("share.portal.charts.spendTitle")}
-                    help={t("share.portal.charts.spendHelp")}
-                    emptyLabel={t("share.portal.charts.noSpend")}
-                    data={spendByCategory}
-                  />
-                  <PortalDonutCard
-                    title={t("share.portal.charts.positionTitle")}
-                    help={t("share.portal.charts.positionHelp")}
-                    emptyLabel={t("share.portal.settled")}
-                    data={positionData}
-                    colorIndices={[0, 4]}
-                  />
-                </div>
-              </>
+              isLoading ? (
+                <div className="duo-glass h-32 animate-pulse rounded-[var(--duo-radius)]" />
+              ) : (
+                <PortalHome
+                  memberId={member.id}
+                  debtsReady={debtsReady}
+                  transfersReady={transfersReady}
+                  simplified={simplified}
+                  transfers={transfers}
+                  expenseTitles={expenseTitles}
+                  pendingApprovals={myPendingApprovals.length}
+                  onOpenSettle={() => selectView("settle")}
+                  onOpenExpenses={() => selectView("expenses")}
+                  onOpenExpense={(cashOutId) =>
+                    void openExpenseFromEvent(cashOutId)
+                  }
+                  onRetry={refresh}
+                />
+              )
             ) : null}
 
             {activeView === "expenses" ? (
               <>
-                <Button
-                  className="mb-4 h-10 rounded-xl"
-                  onClick={() => open("expense")}
-                >
-                  <Receipt className="mr-2 h-4 w-4" />
-                  {t("share.portal.submitExpense")}
-                </Button>
+                <div className="mb-3 flex justify-end">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-9 rounded-lg"
+                    onClick={() => open("expense")}
+                  >
+                    <Receipt className="mr-2 h-3.5 w-3.5" />
+                    {t("share.portal.submitExpense")}
+                  </Button>
+                </div>
                 <PortalSection
                   title={t("share.portal.myExpenses")}
                   empty={t("share.portal.noExpenses")}
@@ -723,6 +460,7 @@ function MemberPortalInner({
                 >
                   {expensesView.items.map((expense) => {
                     const paidByMe = expense.paid_by === member.id;
+                    const extraSlots = myExtraSlots(expense);
                     return (
                       <button
                         type="button"
@@ -745,8 +483,16 @@ function MemberPortalInner({
                           <p className="text-sm font-semibold tabular-nums text-foreground">
                             {formatVnd(myShare(expense))}
                           </p>
-                          <p className="text-[11px] text-muted-foreground">
-                            {t("share.portal.yourShare")}
+                          <p
+                            className={
+                              extraSlots
+                                ? "text-[11px] font-medium text-primary"
+                                : "text-[11px] text-muted-foreground"
+                            }
+                          >
+                            {extraSlots
+                              ? memberShareWithSlots(extraSlots, t)
+                              : t("share.portal.yourShare")}
                           </p>
                           {paidByMe ? (
                             <p className="text-[11px] text-muted-foreground">
@@ -763,120 +509,17 @@ function MemberPortalInner({
               </>
             ) : null}
 
-            {activeView === "payments" ? (
-              <>
-                <PortalSection
-                  title={t("share.portal.actionRequired")}
-                  empty={t("share.portal.noActionRequired")}
-                  isEmpty={!isLoading && actionableTransfers.length === 0}
-                  action={
-                    <PortalPager
-                      page={paymentsView.page}
-                      pages={paymentsView.pages}
-                      onPageChange={setPaymentsPage}
-                    />
-                  }
-                >
-                  {paymentsView.items.map((transfer) => (
-                    <TransferRow
-                      key={transfer.id}
-                      transfer={transfer}
-                      memberId={member.id}
-                      busy={processingId === transfer.id}
-                      onQr={setQrTransfer}
-                      onRequest={(row) =>
-                        void handleTransferAction(row, "request")
-                      }
-                      onApprove={(row) =>
-                        void handleTransferAction(row, "approve")
-                      }
-                      onReject={(row) =>
-                        void handleTransferAction(row, "reject")
-                      }
-                    />
-                  ))}
-                </PortalSection>
-
-                <PortalSection
-                  title={t("share.portal.waitingOthers")}
-                  empty={t("share.portal.noWaiting")}
-                  isEmpty={!isLoading && waitingTransfers.length === 0}
-                >
-                  {waitingTransfers.map((transfer) => (
-                    <TransferRow
-                      key={transfer.id}
-                      transfer={transfer}
-                      memberId={member.id}
-                      busy={false}
-                      onQr={setQrTransfer}
-                      onRequest={() => {}}
-                      onApprove={() => {}}
-                      onReject={() => {}}
-                    />
-                  ))}
-                </PortalSection>
-
-                <PortalSection
-                  title={t("share.portal.paymentHistory")}
-                  empty={t("share.portal.noPaymentHistory")}
-                  isEmpty={!isLoading && completedTransfers.length === 0}
-                  action={
-                    <PortalPager
-                      page={historyView.page}
-                      pages={historyView.pages}
-                      onPageChange={setHistoryPage}
-                    />
-                  }
-                >
-                  {historyView.items.map((transfer) => {
-                    const outgoing = transfer.from_member_id === member.id;
-                    const counterparty = outgoing
-                      ? transfer.to_member_name
-                      : transfer.from_member_name;
-                    return (
-                      <div
-                        key={transfer.id}
-                        className="flex items-center justify-between gap-3 py-3"
-                      >
-                        <div className="min-w-0">
-                          <p className="truncate text-sm font-medium text-foreground">
-                            {outgoing
-                              ? t("share.portal.payTo", {
-                                  name: counterparty ?? "—",
-                                })
-                              : t("share.portal.paysYou", {
-                                  name: counterparty ?? "—",
-                                })}
-                          </p>
-                          <p className="text-xs text-muted-foreground">
-                            {new Date(
-                              transfer.completed_at ?? transfer.created_at,
-                            ).toLocaleDateString(intlLocale)}
-                          </p>
-                        </div>
-                        <div className="shrink-0 text-right">
-                          <p className="text-sm font-semibold tabular-nums text-foreground">
-                            {formatVnd(transfer.amount)}
-                          </p>
-                          <p className="text-[11px] text-accent">
-                            {t("share.portal.completed")}
-                          </p>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </PortalSection>
-              </>
-            ) : null}
-
             {activeView === "settle" ? (
               <PortalFinance
                 tenantId={tenantId}
                 member={member}
+                debtsReady={debtsReady}
+                transfersReady={transfersReady}
                 simplified={simplified}
                 transfers={transfers}
                 refreshKey={refreshKey}
                 onChanged={refresh}
+                onRetry={refresh}
               />
             ) : null}
 
@@ -1056,6 +699,15 @@ function MemberPortalInner({
               />
             ) : null}
 
+            {activeView === "settings" ? (
+              <PortalSettings
+                tenantId={tenantId}
+                member={member}
+                onChangePin={() => setPinOpen(true)}
+                onLogout={handleLogout}
+              />
+            ) : null}
+
             </PageTransition>
 
             <p className="mt-6 flex items-center justify-center gap-1.5 text-[11px] text-muted-foreground">
@@ -1069,11 +721,13 @@ function MemberPortalInner({
           <>
             <CopilotSidePanel
               tenantId={tenantId}
-              mobileFabOffsetClassName="bottom-[calc(1rem+env(safe-area-inset-bottom))]"
+              mobileFabOffsetClassName="bottom-24"
             />
             <DynamicIslandCopilot tenantId={tenantId} />
           </>
         ) : null}
+
+        <PortalMobileNav active={activeView} onSelect={selectView} />
       </div>
   );
 
@@ -1118,19 +772,6 @@ function MemberPortalInner({
 
       <QuickActionOverlay tenantId={tenantId} onSuccess={refresh} />
 
-      {qrTransfer ? (
-        <SimpleTransferQrModal
-          tenantId={tenantId}
-          transferId={qrTransfer.id}
-          amount={qrTransfer.remaining_amount || qrTransfer.amount}
-          receiverName={qrTransfer.to_member_name ?? t("finance.receiver")}
-          onSuccess={() => {
-            setQrTransfer(null);
-            refresh();
-          }}
-        />
-      ) : null}
-
       <Dialog open={pinOpen} onOpenChange={setPinOpen}>
         <DialogContent className="sm:max-w-md rounded-2xl">
           <DialogHeader>
@@ -1147,180 +788,6 @@ function MemberPortalInner({
         </DialogContent>
       </Dialog>
     </>
-  );
-}
-
-function PortalAction({
-  icon: Icon,
-  label,
-  hint,
-  onClick,
-}: {
-  icon: typeof Receipt;
-  label: string;
-  hint: string;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="duo-press group flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background"
-    >
-      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground transition-colors group-hover:text-primary">
-        <Icon className="h-4 w-4" />
-      </div>
-      <div className="min-w-0">
-        <p className="truncate text-sm font-medium text-foreground">{label}</p>
-        <p className="truncate text-[11px] text-muted-foreground">{hint}</p>
-      </div>
-    </button>
-  );
-}
-
-
-function TransferRow({
-  transfer,
-  memberId,
-  busy,
-  onQr,
-  onRequest,
-  onApprove,
-  onReject,
-}: {
-  transfer: TransferResponse;
-  memberId: string;
-  busy: boolean;
-  onQr: (transfer: TransferResponse) => void;
-  onRequest: (transfer: TransferResponse) => void;
-  onApprove: (transfer: TransferResponse) => void;
-  onReject: (transfer: TransferResponse) => void;
-}) {
-  const { t } = useLocale();
-  const outgoing = transfer.from_member_id === memberId;
-  const counterparty = outgoing
-    ? transfer.to_member_name ?? "—"
-    : transfer.from_member_name ?? "—";
-
-  return (
-    <div className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
-      <div className="min-w-0">
-        <p className="truncate text-sm font-medium text-foreground">
-          {outgoing
-            ? t("share.portal.payTo", { name: counterparty })
-            : t("share.portal.paysYou", { name: counterparty })}
-        </p>
-        <p className="text-xs text-muted-foreground">
-          {formatVnd(transfer.remaining_amount || transfer.amount)} ·{" "}
-          {statusLabel(transfer.status, "transfer", t)}
-        </p>
-        {transfer.paid_amount > 0 ? (
-          <p className="text-[11px] text-muted-foreground">
-            {t("share.portal.paidOf", {
-              paid: formatVnd(transfer.paid_amount),
-              total: formatVnd(transfer.amount),
-            })}
-          </p>
-        ) : null}
-        {outgoing && transfer.status === "progressing" ? (
-          <p className="text-[11px] text-muted-foreground">
-            {t("share.portal.waitingThemConfirm", { name: counterparty })}
-          </p>
-        ) : null}
-        {!outgoing && transfer.status !== "progressing" ? (
-          <p className="text-[11px] text-muted-foreground">
-            {t("share.portal.waitingThemPay", { name: counterparty })}
-          </p>
-        ) : null}
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
-        {outgoing &&
-        (transfer.status === "pending" ||
-          transfer.status === "partially_paid") ? (
-          <Button
-            size="sm"
-            variant="outline"
-            className="h-8 rounded-lg"
-            onClick={() => onQr(transfer)}
-          >
-            <QrCode className="mr-1.5 h-3.5 w-3.5" />
-            {t("share.portal.qr")}
-          </Button>
-        ) : null}
-        {outgoing && transfer.status === "pending" ? (
-          <Button
-            size="sm"
-            className="h-8 rounded-lg"
-            disabled={busy}
-            onClick={() => onRequest(transfer)}
-          >
-            {t("share.portal.ivePaid")}
-          </Button>
-        ) : null}
-        {!outgoing && transfer.status === "progressing" ? (
-          <>
-            <Button
-              size="sm"
-              className="h-8 rounded-lg"
-              disabled={busy}
-              onClick={() => onApprove(transfer)}
-            >
-              <CheckCircle2 className="mr-1.5 h-3.5 w-3.5" />
-              {t("share.portal.confirmReceived")}
-            </Button>
-            <Button
-              size="sm"
-              variant="destructive"
-              className="h-8 rounded-lg"
-              disabled={busy}
-              onClick={() => onReject(transfer)}
-            >
-              <XCircle className="mr-1.5 h-3.5 w-3.5" />
-              {t("share.portal.reject")}
-            </Button>
-          </>
-        ) : null}
-      </div>
-    </div>
-  );
-}
-
-function OverviewCard({
-  icon: Icon,
-  label,
-  value,
-  openLabel,
-  onClick,
-}: {
-  icon: typeof Receipt;
-  label: string;
-  value: number;
-  openLabel: string;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="duo-glass duo-press flex flex-col gap-3 rounded-[var(--duo-radius)] p-4 text-left"
-    >
-      <div className="flex min-w-0 items-center gap-3">
-        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-          <Icon className="h-4 w-4" />
-        </div>
-        <span className="min-w-0 text-sm font-medium leading-tight text-foreground">
-          {label}
-        </span>
-      </div>
-      <div className="flex items-end justify-between gap-2">
-        <span className="text-2xl font-semibold tabular-nums text-foreground">
-          {value}
-        </span>
-        <span className="text-[11px] font-medium text-primary">
-          {openLabel}
-        </span>
-      </div>
-    </button>
   );
 }
 

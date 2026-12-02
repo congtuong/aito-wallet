@@ -71,7 +71,7 @@ export const profile: Dictionary = {
   'profile.notifications.inApp.desc': 'The primary inbox. This channel cannot be disabled.',
   'profile.notifications.telegram.title': 'Telegram',
   'profile.notifications.telegram.ready': 'Linked and ready to receive messages.',
-  'profile.notifications.telegram.notLinked': 'Link Telegram from a group’s settings to use this channel.',
+  'profile.notifications.telegram.notLinked': 'Connect Telegram to use this channel.',
   'profile.notifications.telegram.unavailable': 'Telegram is not configured on this deployment.',
   'profile.notifications.email.title': 'Email',
   'profile.notifications.email.ready': 'Sent to your account email address.',

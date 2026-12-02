@@ -3,11 +3,13 @@ import type { PortalView } from './parts/PortalNav';
 const VIEWS: Record<string, PortalView> = {
   overview: 'overview',
   expenses: 'expenses',
-  payments: 'payments',
+  // Legacy `/share/payments` URL from the two-tab payment design.
+  payments: 'settle',
   settle: 'settle',
   events: 'events',
   members: 'members',
   notifications: 'notifications',
+  settings: 'settings',
 };
 
 export interface PortalRoute {

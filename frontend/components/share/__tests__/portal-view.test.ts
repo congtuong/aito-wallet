@@ -9,8 +9,14 @@ describe('resolvePortalRoute', () => {
     expect(resolvePortalRoute(`/t/${TENANT}/share`).view).toBe('overview');
     expect(resolvePortalRoute(`/t/${TENANT}/share/events`).view).toBe('events');
     expect(resolvePortalRoute(`/t/${TENANT}/share/settle`).view).toBe('settle');
+    expect(resolvePortalRoute(`/t/${TENANT}/share/payments`).view).toBe(
+      'settle',
+    );
     expect(resolvePortalRoute(`/t/${TENANT}/share/notifications`).view).toBe(
       'notifications',
+    );
+    expect(resolvePortalRoute(`/t/${TENANT}/share/settings`).view).toBe(
+      'settings',
     );
   });
 

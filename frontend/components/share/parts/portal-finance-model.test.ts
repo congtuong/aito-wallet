@@ -190,6 +190,33 @@ describe('buildFinanceModel', () => {
     });
   });
 
+  test("the row amount is the net, not the gross outgoing transfer", () => {
+    const model = buildFinanceModel({
+      memberId: ME,
+      simplified: [pair({ net_amount: 20_000 })],
+      transfers: [
+        transfer({
+          id: "out-1",
+          amount: 100_000,
+          remaining_amount: 100_000,
+          status: "pending",
+        }),
+        transfer({
+          id: "in-1",
+          from_member_id: THEM,
+          to_member_id: ME,
+          amount: 80_000,
+          remaining_amount: 80_000,
+          status: "pending",
+        }),
+      ],
+      batches: [],
+    });
+
+    expect(model.owe[0].amount).toBe(20_000);
+    expect(model.owe[0].remainingAmount).toBe(100_000);
+  });
+
   test('a batch in the other direction is not reused for this pair direction', () => {
     const model = buildFinanceModel({
       memberId: ME,

@@ -1,8 +1,8 @@
-import { describe, expect, it } from "bun:test";
-import { render, screen, waitFor } from "@testing-library/react";
+import { describe, expect, it, mock } from "bun:test";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-import { PortalMobileHeader, PortalRail } from "./PortalNav";
+import { PortalMobileHeader, PortalMobileNav, PortalRail } from "./PortalNav";
 
 const bell = (
   <button type="button" data-testid="bell">
@@ -15,61 +15,61 @@ const headerProps = {
   memberName: "Me",
   active: "overview" as const,
   onSelect: () => {},
-  onChangePin: () => {},
   onLogout: () => {},
 };
 
-describe("portal mobile navigation", () => {
-  it("places the bell and the one menu inside the mobile top bar", () => {
+describe("portal mobile header", () => {
+  it("hosts the bell and the account menu only", () => {
     render(<PortalMobileHeader {...headerProps} notifications={bell} />);
 
     expect(screen.getByTestId("bell").closest("header")).not.toBeNull();
     expect(
-      screen.getByLabelText("app.mobile.navigation").closest("header"),
+      screen.getByLabelText("share.portal.account").closest("header"),
     ).not.toBeNull();
+    // Language, theme and PIN all live inside Settings now.
+    expect(screen.queryByLabelText("app.nav.appearance")).toBeNull();
   });
 
-  it("opens a menu with every portal destination", async () => {
+  it("opens settings from the account menu", async () => {
+    const onSelect = mock(() => {});
+    render(<PortalMobileHeader {...headerProps} onSelect={onSelect} />);
+
+    const user = userEvent.setup();
+    await user.click(screen.getByLabelText("share.portal.account"));
+    const menu = await screen.findByRole("menu");
+
+    await user.click(
+      within(menu).getByText("share.portal.nav.settings"),
+    );
+    expect(onSelect).toHaveBeenCalledWith("settings");
+  });
+
+  it("keeps only settings and logout in the account menu", async () => {
     render(<PortalMobileHeader {...headerProps} />);
 
     const user = userEvent.setup();
-    await user.click(screen.getByLabelText("app.mobile.navigation"));
+    await user.click(screen.getByLabelText("share.portal.account"));
+    const menu = await screen.findByRole("menu");
+
+    expect(within(menu).getByText("share.portal.nav.settings")).toBeTruthy();
+    expect(within(menu).getByText("common.logout")).toBeTruthy();
+    expect(within(menu).queryByText("share.portal.changePin")).toBeNull();
+  });
+});
+
+describe("portal mobile bottom bar", () => {
+  it("keeps the five quick destinations and selects one", () => {
+    const onSelect = mock(() => {});
+    render(<PortalMobileNav active="overview" onSelect={onSelect} />);
 
     expect(
-      await screen.findAllByText("share.portal.nav.overview"),
+      screen.getByText("share.portal.nav.short.overview"),
     ).toBeTruthy();
-    expect(screen.getByText("share.portal.nav.settle")).toBeTruthy();
-    expect(screen.getByText("share.portal.changePin")).toBeTruthy();
-    expect(screen.getByText("common.logout")).toBeTruthy();
-  });
+    expect(screen.getByText("share.portal.nav.short.settle")).toBeTruthy();
+    expect(screen.getByText("share.portal.nav.short.members")).toBeTruthy();
 
-  it("opens by keyboard and activates language and theme with Enter", async () => {
-    render(<PortalMobileHeader {...headerProps} />);
-
-    const user = userEvent.setup();
-    const trigger = screen.getByLabelText("app.mobile.navigation");
-
-    trigger.focus();
-    await user.keyboard("{Enter}");
-    await screen.findByRole("menu");
-
-    const vietnamese = screen.getByRole("menuitemradio", {
-      name: "Tiếng Việt",
-    });
-    vietnamese.focus();
-    await user.keyboard("{Enter}");
-    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
-
-    trigger.focus();
-    await user.keyboard("{Enter}");
-    await screen.findByRole("menu");
-
-    const light = screen.getByRole("menuitemradio", {
-      name: "common.themeLight",
-    });
-    light.focus();
-    await user.keyboard("{Enter}");
-    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    fireEvent.click(screen.getByText("share.portal.nav.short.settle"));
+    expect(onSelect).toHaveBeenCalledWith("settle");
   });
 });
 
@@ -81,7 +81,7 @@ describe("portal rail notification slot", () => {
       active: "overview" as const,
       onToggleCollapse: () => {},
       onSelect: () => {},
-      onChangePin: () => {},
+      onCreateExpense: () => {},
       onLogout: () => {},
     };
 

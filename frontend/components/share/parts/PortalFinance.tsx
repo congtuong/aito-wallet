@@ -14,7 +14,6 @@ import {
 } from "@/components/finance/ui/dialog";
 import { Input } from "@/components/settings/ui/input";
 import { useLocale } from "@/components/members/context/locale-context";
-import { netPositionFromDebtPairs } from "@/components/members/helpers/net-position";
 import type { MemberMeResponse } from "@/components/members/types/member";
 import type {
   NetDebtPair,
@@ -23,6 +22,7 @@ import type {
 import type { TransferResponse } from "@/components/transactions/types/transfer";
 import { parseAmountInput } from "@/components/transactions/parts/settlement-amount";
 import { SettlementQrModal } from "@/components/transactions/SettlementQrModal";
+import { toIntlLocale } from "@/lib/i18n";
 import { formatVnd, paymentApi, settlementApi } from "@/lib/api";
 import { newIdempotencyKey } from "@/lib/api/http";
 
@@ -31,11 +31,16 @@ import { buildFinanceModel, type FinanceRow } from "./portal-finance-model";
 interface PortalFinanceProps {
   tenantId: string;
   member: MemberMeResponse;
+  /** False while an earlier balance request failed; never render "settled". */
+  debtsReady: boolean;
+  /** False when the transfer rows behind the balances could not be read. */
+  transfersReady: boolean;
   simplified: NetDebtPair[];
   transfers: TransferResponse[];
   /** Bumped by the portal after any mutation, so batches are re-read too. */
   refreshKey: number;
   onChanged: () => void;
+  onRetry: () => void;
 }
 
 /**
@@ -52,13 +57,19 @@ interface PortalFinanceProps {
 export function PortalFinance({
   tenantId,
   member,
+  debtsReady,
+  transfersReady,
   simplified,
   transfers,
   refreshKey,
   onChanged,
+  onRetry,
 }: PortalFinanceProps) {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const [batches, setBatches] = useState<SettlementBatchResponse[]>([]);
+  const [batchesStatus, setBatchesStatus] = useState<
+    "loading" | "ready" | "error"
+  >("loading");
   const [qrRow, setQrRow] = useState<FinanceRow | null>(null);
   const [receiptRow, setReceiptRow] = useState<FinanceRow | null>(null);
 
@@ -67,9 +78,14 @@ export function PortalFinance({
     settlementApi
       .list(tenantId, undefined, "participant")
       .then((rows) => {
-        if (!cancelled) setBatches(rows);
+        if (!cancelled) {
+          setBatches(rows);
+          setBatchesStatus("ready");
+        }
       })
-      .catch(() => {});
+      .catch(() => {
+        if (!cancelled) setBatchesStatus("error");
+      });
     return () => {
       cancelled = true;
     };
@@ -86,9 +102,36 @@ export function PortalFinance({
     [member.id, simplified, transfers, batches],
   );
 
-  const net = netPositionFromDebtPairs(simplified, member.id);
+  const detailsReady = transfersReady && batchesStatus === "ready";
+  const detailsFailed =
+    !transfersReady || batchesStatus === "error";
+  const oweTotal = useMemo(
+    () => model.owe.reduce((total, row) => total + row.amount, 0),
+    [model.owe],
+  );
+  const receiveTotal = useMemo(
+    () => model.receive.reduce((total, row) => total + row.amount, 0),
+    [model.receive],
+  );
+  const intlLocale = toIntlLocale(locale);
+  const history = useMemo(
+    () =>
+      transfers
+        .filter(
+          (transfer) =>
+            Boolean(transfer.from_member_id) &&
+            transfer.status === "completed" &&
+            (transfer.from_member_id === member.id ||
+              transfer.to_member_id === member.id),
+        )
+        .slice(0, 5),
+    [transfers, member.id],
+  );
 
   const oweStatus = (row: FinanceRow) => {
+    if (detailsFailed && !row.batch) {
+      return t("share.portal.finance.detailsUnavailable");
+    }
     if (row.batch) {
       return t("share.portal.finance.batchSent", {
         amount: formatVnd(row.batch.remaining_amount),
@@ -110,6 +153,9 @@ export function PortalFinance({
   };
 
   const receiveStatus = (row: FinanceRow) => {
+    if (detailsFailed && !row.batch) {
+      return t("share.portal.finance.detailsUnavailable");
+    }
     if (row.batch) {
       return t("share.portal.finance.batchIncoming", {
         amount: formatVnd(row.batch.remaining_amount),
@@ -127,50 +173,102 @@ export function PortalFinance({
 
   return (
     <div className="space-y-4">
-      <section className="duo-glass rounded-[var(--duo-radius)] p-4 md:p-5">
-        <p className="text-xs font-medium text-muted-foreground">
-          {t("share.portal.position")}
-        </p>
-        <p
-          className={`mt-1 text-2xl font-semibold tracking-tight tabular-nums ${
-            net > 0
-              ? "text-accent"
-              : net < 0
-                ? "text-destructive"
-                : "text-foreground"
-          }`}
-        >
-          {net === 0 ? t("share.portal.settled") : formatVnd(Math.abs(net))}
-        </p>
-        <p className="mt-1 text-sm text-muted-foreground">
-          {net > 0
-            ? t("share.portal.owedToYou")
-            : net < 0
-              ? t("share.portal.youOwe")
-              : t("share.portal.settled")}
-        </p>
-        <p className="mt-2 text-xs text-muted-foreground">
-          {t("share.portal.finance.hint")}
-        </p>
-      </section>
+      {!debtsReady ? (
+        <section className="duo-glass rounded-[var(--duo-radius)] p-4 md:p-5">
+          <p className="text-sm text-muted-foreground">
+            {t("share.portal.home.debtsUnavailable")}
+          </p>
+          <Button
+            variant="outline"
+            size="sm"
+            className="mt-3 h-9 rounded-lg"
+            onClick={onRetry}
+          >
+            {t("share.portal.home.retry")}
+          </Button>
+        </section>
+      ) : (
+        <section className="duo-glass rounded-[var(--duo-radius)] p-4 md:p-5">
+          <p className="text-xs font-medium text-muted-foreground">
+            {t("share.portal.position")}
+          </p>
+          {oweTotal > 0 ? (
+            <>
+              <p className="mt-1 text-xs font-medium text-muted-foreground">
+                {t("share.portal.home.toPay")}
+              </p>
+              <p className="text-2xl font-semibold tracking-tight tabular-nums text-destructive">
+                {formatVnd(oweTotal)}
+              </p>
+            </>
+          ) : receiveTotal > 0 ? (
+            <>
+              <p className="mt-1 text-xs font-medium text-muted-foreground">
+                {t("share.portal.home.toReceive")}
+              </p>
+              <p className="text-2xl font-semibold tracking-tight tabular-nums text-accent">
+                {formatVnd(receiveTotal)}
+              </p>
+            </>
+          ) : (
+            <p className="mt-1 text-lg font-semibold text-foreground">
+              {t("share.portal.settled")}
+            </p>
+          )}
+          {oweTotal > 0 && receiveTotal > 0 ? (
+            <p className="mt-1 text-sm text-muted-foreground">
+              {t("share.portal.home.toReceive")}: {formatVnd(receiveTotal)}
+            </p>
+          ) : null}
+          <p className="mt-2 text-xs text-muted-foreground">
+            {t("share.portal.finance.hint")}
+          </p>
+        </section>
+      )}
 
+      {debtsReady && detailsFailed ? (
+        <section className="duo-glass rounded-[var(--duo-radius)] p-3">
+          <p className="text-xs text-muted-foreground">
+            {t("share.portal.finance.detailsUnavailable")}
+          </p>
+          <Button
+            variant="outline"
+            size="sm"
+            className="mt-2 h-8 rounded-lg"
+            onClick={onRetry}
+          >
+            {t("share.portal.home.retry")}
+          </Button>
+        </section>
+      ) : null}
+
+      {debtsReady ? (
+        <>
       <FinanceSection
         title={t("share.portal.finance.oweTitle")}
         empty={t("share.portal.finance.emptyOwe")}
         rows={model.owe}
         status={oweStatus}
-        renderActions={(row) =>
-          row.batch ? (
-            <Button
-              size="sm"
-              variant="outline"
-              className="h-8 rounded-lg"
-              onClick={() => setQrRow(row)}
-            >
-              <QrCode className="mr-1.5 h-3.5 w-3.5" />
-              {t("share.portal.finance.viewQr")}
-            </Button>
-          ) : row.remainingAmount > 0 && row.claimedTransferIds.length === 0 ? (
+        renderActions={(row) => {
+          if (row.batch) {
+            return (
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-8 rounded-lg"
+                onClick={() => setQrRow(row)}
+              >
+                <QrCode className="mr-1.5 h-3.5 w-3.5" />
+                {t("share.portal.finance.viewQr")}
+              </Button>
+            );
+          }
+          if (row.amount <= 0 || row.claimedTransferIds.length > 0) {
+            return null;
+          }
+          // The row amount is the pairwise net. Paying it opens the net
+          // settlement QR; never mark the gross transfer rows from here.
+          return (
             <Button
               size="sm"
               className="h-8 rounded-lg"
@@ -179,8 +277,8 @@ export function PortalFinance({
               <QrCode className="mr-1.5 h-3.5 w-3.5" />
               {t("share.portal.finance.pay")}
             </Button>
-          ) : null
-        }
+          );
+        }}
       />
 
       <FinanceSection
@@ -190,7 +288,8 @@ export function PortalFinance({
         status={receiveStatus}
         renderActions={(row) => {
           const canConfirm =
-            Boolean(row.batch) || row.confirmTransferIds.length > 0;
+            Boolean(row.batch) ||
+            (detailsReady && row.confirmTransferIds.length > 0);
           if (!canConfirm) return null;
           return (
             <Button
@@ -204,6 +303,47 @@ export function PortalFinance({
           );
         }}
       />
+
+        </>
+      ) : null}
+
+      {history.length > 0 ? (
+        <details className="duo-glass rounded-[var(--duo-radius)] p-4 md:p-5">
+          <summary className="cursor-pointer text-sm font-medium text-foreground">
+            {t("share.portal.paymentHistory")}
+          </summary>
+          <ul className="mt-2 divide-y divide-border/40">
+            {history.map((transfer) => {
+              const outgoing = transfer.from_member_id === member.id;
+              const name = outgoing
+                ? transfer.to_member_name ?? "—"
+                : transfer.from_member_name ?? "—";
+              return (
+                <li
+                  key={transfer.id}
+                  className="flex items-center justify-between gap-3 py-2.5"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium text-foreground">
+                      {outgoing
+                        ? t("share.portal.payTo", { name })
+                        : t("share.portal.paysYou", { name })}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {new Date(
+                        transfer.completed_at ?? transfer.created_at,
+                      ).toLocaleDateString(intlLocale)}
+                    </p>
+                  </div>
+                  <p className="shrink-0 text-sm font-semibold tabular-nums text-foreground">
+                    {formatVnd(transfer.amount)}
+                  </p>
+                </li>
+              );
+            })}
+          </ul>
+        </details>
+      ) : null}
 
       {receiptRow ? (
         <ReceiptDialog
@@ -312,6 +452,23 @@ function ReceiptDialog({
     }
   };
 
+  const reject = async () => {
+    if (batch || row.confirmTransferIds.length === 0) return;
+    setBusy(true);
+    try {
+      for (const transferId of row.confirmTransferIds) {
+        await paymentApi.rejectPayment(tenantId, transferId);
+      }
+      toast.success(t("share.portal.finance.rejected"));
+      onConfirmed();
+      onClose();
+    } catch {
+      toast.error(t("share.portal.actionFailed"));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <Dialog
       open
@@ -382,7 +539,18 @@ function ReceiptDialog({
             </Button>
           </div>
 
-          <div className="flex justify-end gap-2">
+          <div className="flex flex-wrap justify-end gap-2">
+            {!batch && row.confirmTransferIds.length > 0 ? (
+              <Button
+                variant="destructive"
+                size="sm"
+                className="h-9 rounded-lg"
+                onClick={() => void reject()}
+                disabled={busy}
+              >
+                {t("share.portal.reject")}
+              </Button>
+            ) : null}
             <Button
               variant="outline"
               size="sm"

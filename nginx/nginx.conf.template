@@ -21,8 +21,13 @@ server {
     listen 80;
     server_name _;
 
-    # Body size limit for image uploads and large JSON payloads
-    client_max_body_size 10M;
+    # Body size limit for image uploads and large JSON payloads.
+    # The chat composer inlines a photo as base64 (+4/3 of its bytes) and
+    # CopilotKit re-sends the whole thread on every run, so a 5 MiB photo is
+    # a ~6.7 MiB request and a thread holding four of them is ~27 MiB. The
+    # old 10M cap rejected 8 MiB photos before the agents ever saw them.
+    # See frontend/lib/copilot/copilot-chat-config.ts for the composer cap.
+    client_max_body_size 40M;
 
     # Gzip compression
     gzip on;

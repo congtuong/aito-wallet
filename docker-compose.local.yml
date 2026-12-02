@@ -1,0 +1,5 @@
+# Local-only override: keep the dev stack off the shared Telegram token.
+services:
+  agents:
+    environment:
+      TELEGRAM_BOT_TOKEN: ""

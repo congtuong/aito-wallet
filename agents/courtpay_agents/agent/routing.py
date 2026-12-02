@@ -251,7 +251,7 @@ class Route:
     module: str | None
     tools: tuple[str, ...]
     rules: str
-    confidence: str  # "high" | "low" | "none"
+    confidence: str  # "high" | "image" | "continued" | "low" | "none"
 
     @property
     def is_discovery(self) -> bool:
@@ -305,10 +305,14 @@ def _keyword_match(text: str, keyword: str) -> tuple[int, int] | None:
     normalized = normalize(keyword)
     if not normalized:
         return None
-    position = text.find(normalized)
-    if position < 0:
+    # Whole-word match. Vietnamese keywords normalize to short syllables —
+    # "nợ" becomes "no" — and a raw substring search made "nội dung" ("noi
+    # dung") read as a debt message, so a caption-less photo routed to the
+    # debt tools and could never be recorded as an expense.
+    match = re.search(rf"(?<![0-9a-z]){re.escape(normalized)}(?![0-9a-z])", text)
+    if match is None:
         return None
-    return len(normalized), position
+    return len(normalized), match.start()
 
 
 def _score_keywords(text: str, keywords: tuple[str, ...]) -> tuple[int, int]:
@@ -349,7 +353,7 @@ def score_modules(message: str) -> dict[str, tuple[int, int]]:
     return scores
 
 
-def route_message(message: str) -> Route:
+def route_message(message: str, *, has_images: bool = False) -> Route:
     """Route one user message to a module.
 
     - A clear winner exposes that module's tools and rules.
@@ -357,6 +361,9 @@ def route_message(message: str) -> Route:
       the assistant can look the answer up instead of guessing.
     - No match at all does the same, and the prompt tells the assistant to
       ask one short clarifying question when the request is a write.
+    - An attached image with no module of its own is a bill: route to the
+      expense module so the assistant can read the receipt and record it.
+      A keyword still wins, so "ảnh QR chuyển khoản" keeps the debt module.
     """
     scores = score_modules(message)
     tools_by_module = module_tools()
@@ -380,9 +387,67 @@ def route_message(message: str) -> Route:
                 confidence="high",
             )
 
+    if has_images:
+        # A picture in this chat is a receipt the user wants recorded. The
+        # keyword table already had "ảnh hoá đơn", but an attached image with
+        # no caption carried no text to match, so the turn fell back to the
+        # read-only tools and the assistant answered "I only look things up".
+        module = "module-expense"
+        return Route(
+            module=module,
+            tools=tools_by_module.get(module, ()),
+            rules=rules_by_module.get(module, ""),
+            confidence="image",
+        )
+
     return Route(
         module=None,
         tools=READ_ONLY_TOOLS,
         rules="",
         confidence="none" if not scores else "low",
     )
+
+
+# The module a chat last acted in, keyed by agent session (one per member and
+# channel). A follow-up ("ok tạo đi", "tổng là 630.000đ, chia đều cho Alice và
+# Bob") carries no keyword of its own, so the router cannot place it; without
+# this memory the turn falls back to the read-only tools and the write the user
+# just confirmed cannot happen.
+_LAST_MODULE_BY_SESSION: dict[str, str] = {}
+
+
+def continued_route(session_key: str) -> Route | None:
+    """The route that continues the session's previous module."""
+    module = _LAST_MODULE_BY_SESSION.get(session_key, "")
+    if not module:
+        return None
+    return Route(
+        module=module,
+        tools=module_tools().get(module, ()),
+        rules=module_rules().get(module, ""),
+        confidence="continued",
+    )
+
+
+def remember_route_module(session_key: str, route: Route) -> None:
+    """Remember the module of this turn for the next one.
+
+    The module is remembered even when it is "no module", so a confirmation
+    never inherits the module of an older turn.
+    """
+    _LAST_MODULE_BY_SESSION[session_key] = route.module or ""
+
+
+def route_for_session(session_key: str, message: str, *, has_images: bool = False) -> Route:
+    """Route a message in the context of its session.
+
+    A message the router cannot place continues the conversation: keep the
+    module of the turn it belongs to, so a follow-up keeps that module's write
+    tools. A lookup is not a continuation - "danh sách thành viên?" after a
+    bill is a question, not a request to write.
+    """
+    route = route_message(message, has_images=has_images)
+    if route.module is None and not is_lookup(message):
+        route = continued_route(session_key) or route
+    remember_route_module(session_key, route)
+    return route

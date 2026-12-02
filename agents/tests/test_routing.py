@@ -11,11 +11,12 @@ import pytest
 from courtpay_agents.agent.routing import (
     READ_ONLY_TOOLS,
     is_continuation,
-    is_lookup,
     is_detail_followup,
+    is_lookup,
     module_rules,
     module_tools,
     normalize,
+    route_for_session,
     route_message,
     score_modules,
 )
@@ -59,6 +60,41 @@ def test_unknown_message_falls_back_to_the_read_only_tools():
 
     assert route.module is None
     assert route.confidence == "none"
+    assert set(route.tools) == set(READ_ONLY_TOOLS)
+
+
+def test_image_only_message_routes_to_the_expense_module():
+    """A receipt with no caption used to fall back to the read-only tools.
+
+    The user attaches a bill and types nothing (or "tạo cái này"), so there is
+    no keyword to match; the assistant then refused with "I only look things
+    up". The picture itself is the intent.
+    """
+    route = route_message("", has_images=True)
+
+    assert route.module == "module-expense"
+    assert route.confidence == "image"
+    assert "create_expense" in route.tools
+
+
+def test_image_with_a_vague_caption_routes_to_the_expense_module():
+    route = route_message("tạo cái này giúp mình", has_images=True)
+
+    assert route.module == "module-expense"
+    assert "create_expense" in route.tools
+
+
+def test_an_image_does_not_override_a_named_module():
+    """A keyword still wins: an image of a transfer is not a bill."""
+    route = route_message("gửi QR chuyển khoản cho An", has_images=True)
+
+    assert route.module == "module-debt"
+
+
+def test_images_are_ignored_when_the_router_is_not_told_about_them():
+    route = route_message("")
+
+    assert route.module is None
     assert set(route.tools) == set(READ_ONLY_TOOLS)
 
 
@@ -165,3 +201,76 @@ def test_expense_module_can_look_up_members():
 
     assert route.module == "module-expense"
     assert "list_members" in route.tools
+
+
+def test_a_short_keyword_matches_whole_words_only():
+    """`nợ` normalizes to "no" and used to match inside "nội dung".
+
+    The caption an uncaptioned photo gets is "…dựa trên nội dung trong
+    ảnh", so this substring hit routed every silent picture to the debt
+    module — whose tools cannot record an expense.
+    """
+    assert route_message("đọc nội dung trong ảnh").module is None
+    assert route_message("Hãy phân tích ảnh này giúp tôi").module is None
+
+
+def test_a_photo_without_a_telling_caption_routes_to_expense():
+    caption = "Hãy phân tích ảnh này và hỗ trợ tôi dựa trên nội dung trong ảnh."
+
+    route = route_message(caption, has_images=True)
+
+    assert route.module == "module-expense"
+    assert route.confidence == "image"
+    assert "create_expense" in route.tools
+
+
+def test_a_photo_caption_still_picks_its_own_module():
+    """An image is a bill only when the caption does not say otherwise."""
+    route = route_message("ảnh QR chuyển khoản cho Bob", has_images=True)
+
+    assert route.module == "module-debt"
+    assert route.confidence == "high"
+
+
+def test_a_confirmation_after_a_photo_keeps_the_expense_tools():
+    """The Telegram follow-up to a receipt carries no keyword of its own.
+
+    Without the session's module the turn falls back to the read-only tools
+    and the amount the user just supplied can never become an expense.
+    """
+    session = "pytest-confirm-after-photo"
+
+    assert route_for_session(session, "", has_images=True).module == "module-expense"
+
+    follow_up = route_for_session(session, "Tổng là 630.000đ, chia đều cho Alice và Bob.")
+
+    assert follow_up.module == "module-expense"
+    assert follow_up.confidence == "continued"
+    assert "create_expense" in follow_up.tools
+
+
+def test_a_lookup_after_a_photo_does_not_continue_the_write_route():
+    session = "pytest-lookup-after-photo"
+
+    route_for_session(session, "", has_images=True)
+    lookup = route_for_session(session, "tra cứu lịch sử")
+
+    assert lookup.module is None
+    assert lookup.tools == READ_ONLY_TOOLS
+
+
+def test_continuation_is_per_session():
+    route_for_session("pytest-session-a", "", has_images=True)
+
+    other = route_for_session("pytest-session-b", "Tổng là 630.000đ")
+
+    assert other.module is None
+
+
+def test_a_keyword_still_beats_the_continuation():
+    session = "pytest-keyword-beats"
+
+    route_for_session(session, "", has_images=True)
+    route = route_for_session(session, "tạo event cầu lông tối nay")
+
+    assert route.module == "module-event"

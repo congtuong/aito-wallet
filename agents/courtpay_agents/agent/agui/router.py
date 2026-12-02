@@ -54,10 +54,20 @@ def _append_context_to_last_user_message(
     # Find the last user message and append context to it
     for i in range(len(messages) - 1, -1, -1):
         if messages[i].role == "user" and not context_appended:
-            # Create a new message with appended context
-            updated_message = messages[i].model_copy(
-                update={"content": f"{messages[i].content}\n\nContext:\n{context_str}"}
-            )
+            # Create a new message with appended context. A multi-part turn
+            # (text + image) keeps its parts: replacing the list with its
+            # repr dropped the image before the model ever saw it.
+            content = messages[i].content
+            if isinstance(content, list):
+                updated_message = messages[i].model_copy(
+                    update={
+                        "content": [*content, {"type": "text", "text": f"Context:\n{context_str}"}]
+                    }
+                )
+            else:
+                updated_message = messages[i].model_copy(
+                    update={"content": f"{content}\n\nContext:\n{context_str}"}
+                )
             result_messages.append(updated_message)
             context_appended = True
         else:

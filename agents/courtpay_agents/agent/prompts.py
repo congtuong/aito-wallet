@@ -72,7 +72,8 @@ def build_system_prompt(
             "Không có module cụ thể cho câu này. Chỉ được ĐỌC dữ liệu, "
             "không tạo/sửa/xoá gì. Các tool đọc được đang có: "
             f"{available}. Hãy dùng tool phù hợp để trả lời; "
-            "nếu yêu cầu là thao tác ghi thì hỏi đúng 1 câu ngắn."
+            "nếu yêu cầu là thao tác ghi thì hỏi đúng 1 câu ngắn để hoàn tất "
+            "— TUYỆT ĐỐI không bảo user sang giao diện chính tự làm."
         )
     # The prompt contains JSON examples, so it is filled by replacement
     # rather than str.format (which would choke on the braces).

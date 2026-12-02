@@ -155,16 +155,32 @@ async def get_or_create_session(
     )
 
 
-async def save_message(
+async def append_session_message(
     db: AsyncSession,
-    session: AgentSession,
+    session_id: uuid.UUID,
     message: dict[str, Any],
-) -> None:
-    """Save message to session history."""
-    messages = session.messages
+) -> list[dict[str, Any]]:
+    """Append one message, serialized against concurrent appends.
+
+    History is a single JSON column. Senders in a group chat run their turns
+    concurrently (locks are per Telegram user), so a writer that loaded the
+    list earlier writes it back without the other's message. Lock the row and
+    append to the list as it is in the database.
+
+    Returns the full history after the append.
+    """
+    stmt = (
+        select(AgentSession)
+        .where(AgentSession.id == session_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    session = (await db.execute(stmt)).scalar_one()
+    messages = list(session.messages or [])
     messages.append(message)
     session.messages = messages
     await db.flush()
+    return messages
 
 
 async def get_sessions_for_member(

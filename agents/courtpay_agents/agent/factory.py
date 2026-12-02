@@ -5,8 +5,8 @@ The tenant_id and member_id are verified by the agents service's
 chat router (JWT + DB membership check) before reaching this factory.
 """
 import datetime
-import uuid
 import logging
+import uuid
 from typing import Any
 
 from agno.agent import Agent
@@ -15,15 +15,19 @@ from agno.tools.mcp import MCPTools
 from agno.tools.mcp.params import StreamableHTTPClientParams
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from courtpay_agents.agent.db import get_agno_db
+from courtpay_agents.agent.execution.interceptor import intercept_tool_result
 from courtpay_agents.agent.llm.container import build_llm_config_service
 from courtpay_agents.agent.llm.model_factory import LiteLLMModelFactory
 from courtpay_agents.agent.prompts import build_system_prompt
-from courtpay_agents.agent.routing import Route, route_message
+from courtpay_agents.agent.routing import (
+    Route,
+    remember_route_module,
+    route_for_session,
+)
 from courtpay_agents.agent.tools.mcp_catalog import resolve_tool_list_async
-from courtpay_agents.agent.db import get_agno_db
-from courtpay_agents.agent.execution.interceptor import intercept_tool_result
-from courtpay_agents.config import settings
 from courtpay_agents.auth_context import auth_token_var
+from courtpay_agents.config import settings
 
 logger = logging.getLogger(__name__)
 
@@ -64,7 +68,11 @@ def _attach_memory_context(
         "user_id": user_id,
     }
     try:
-        from courtpay_agents.agent.memory.setup import get_llm_extractor, get_memory_manager, get_profile_store
+        from courtpay_agents.agent.memory.setup import (
+            get_llm_extractor,
+            get_memory_manager,
+            get_profile_store,
+        )
 
         ctx["memory_manager"] = get_memory_manager()
         ctx["profile_store"] = get_profile_store()
@@ -147,6 +155,7 @@ async def create_agent(
     telegram_chat_id: str | None = None,
     route: Route | None = None,
     user_message: str | None = None,
+    has_images: bool = False,
     member_name: str | None = None,
     post_hooks: list[Any] | None = None,
 ) -> Agent:
@@ -160,6 +169,9 @@ async def create_agent(
         user_id: Optional user ID for BYOK (Bring Your Own Key)
         telegram_chat_id: Optional Telegram chat ID. Only set for Telegram-sourced
             requests — adds TelegramTools so the LLM can send messages to the chat.
+        user_message: The turn's text, used to route it when ``route`` is absent.
+        has_images: True when the turn carries a photo. A picture with no
+            telling caption is a bill, so routing must see it.
         member_name: Display name of the member the request comes from. It
             tells the model who "created" the record, so it stops asking
             the user who is creating the expense.
@@ -188,9 +200,14 @@ async def create_agent(
 
     # Route the request in code: the winning module decides which tools
     # are exposed and which operating rules are injected. Without a route
-    # (legacy callers) the message is routed here instead.
+    # (Telegram, legacy callers) the message is routed here instead, in the
+    # context of its session: a Telegram follow-up ("tổng là 630.000đ, chia
+    # đều cho Alice và Bob") carries no keyword, and remembering the module
+    # of the turn it answers is what keeps its write tools.
     if route is None:
-        route = route_message(user_message or "")
+        route = route_for_session(session_id, user_message or "", has_images=has_images)
+    else:
+        remember_route_module(session_id, route)
 
     # CRITICAL: Pass verified tenant/member in MCP headers.
     # These are sourced from DB-verified membership (verify_tenant_member).
@@ -237,6 +254,12 @@ async def create_agent(
         enable_agentic_state=False,
         read_chat_history=True,
         store_events=True,
+        # History is six runs of text. Agno keeps photos in the session by
+        # default and deep-copies them back into every later model call, so a
+        # chat that sent one receipt re-sent its pixels on every turn (and a
+        # browser that re-sends the thread paid for them twice). The picture
+        # only has to reach the model on its own turn, so it is not persisted.
+        store_media=False,
         add_datetime_to_context=True,
         debug_mode=False,
     )

@@ -6,10 +6,8 @@ backward-compatible `image` field.
 """
 import base64
 import binascii
-from typing import List, Set
 
 from ag_ui.core.types import Message as AGUIMessage
-
 from agno.media import Image
 from agno.models.message import Message
 
@@ -52,8 +50,8 @@ def _agno_message_from_agui(msg: AGUIMessage) -> Message | None:
 
 
 def convert_agui_messages_to_agno_messages(
-    messages: List[AGUIMessage],
-) -> List[Message]:
+    messages: list[AGUIMessage],
+) -> list[Message]:
     """Convert AG-UI messages to Agno messages.
 
     Sanitizes the message list to ensure every assistant tool_call has a
@@ -65,20 +63,40 @@ def convert_agui_messages_to_agno_messages(
         if converted is not None:
             result.append(converted)
 
+    _drop_historical_images(result)
     _sanitize_tool_call_messages(result)
     return result
 
 
-def _answered_tool_call_ids(messages: List[Message]) -> Set[str]:
+def _drop_historical_images(messages: list[Message]) -> None:
+    """Keep image bytes only on the turn being answered.
+
+    Two sources can feed pixels to the model: this request, because a browser
+    keeps the whole conversation and re-sends it, and the agent's session
+    history. This drops the request's copies of earlier turns; ``create_agent``
+    sets ``store_media=False`` for the session's. Each image costs 4/3 of its
+    bytes again in the provider request, so only the current turn pays.
+    """
+    last_user_index = -1
+    for index, msg in enumerate(messages):
+        if msg.role == "user":
+            last_user_index = index
+
+    for index, msg in enumerate(messages):
+        if index != last_user_index and msg.images:
+            msg.images = None
+
+
+def _answered_tool_call_ids(messages: list[Message]) -> set[str]:
     """Collect all tool_call_ids that have matching tool result messages."""
-    answered_ids: Set[str] = set()
+    answered_ids: set[str] = set()
     for msg in messages:
         if msg.role == "tool" and msg.tool_call_id:
             answered_ids.add(msg.tool_call_id)
     return answered_ids
 
 
-def _answered_tool_calls(msg: Message, answered_ids: Set[str]) -> list:
+def _answered_tool_calls(msg: Message, answered_ids: set[str]) -> list:
     """The tool_calls of `msg` that have a matching tool result."""
     return [
         tc for tc in msg.tool_calls
@@ -86,7 +104,7 @@ def _answered_tool_calls(msg: Message, answered_ids: Set[str]) -> list:
     ]
 
 
-def _strip_orphaned_tool_calls(msg: Message, answered_ids: Set[str]) -> None:
+def _strip_orphaned_tool_calls(msg: Message, answered_ids: set[str]) -> None:
     """Drop the tool_calls of an assistant message that lack tool results."""
     if msg.role == "assistant" and msg.tool_calls:
         remaining = _answered_tool_calls(msg, answered_ids)
@@ -99,7 +117,7 @@ def _strip_orphaned_tool_calls(msg: Message, answered_ids: Set[str]) -> None:
             msg.tool_calls = None
 
 
-def _sanitize_tool_call_messages(messages: List[Message]) -> None:
+def _sanitize_tool_call_messages(messages: list[Message]) -> None:
     """Strip orphaned tool_calls from assistant messages that lack matching tool results.
 
     OpenAI requires every assistant message with tool_calls to be followed by

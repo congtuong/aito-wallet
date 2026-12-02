@@ -7,7 +7,7 @@ from unittest.mock import MagicMock
 import pytest
 from sqlalchemy import select
 
-from courtpay_agents.agent.session import get_or_create_session, save_message
+from courtpay_agents.agent.session import append_session_message, get_or_create_session
 from courtpay_agents.models.agent_session import AgentSession
 
 
@@ -104,25 +104,6 @@ async def test_get_or_create_session_per_member_isolation(mock_db_session, tenan
     assert session_1.member_id == member_id_1
     assert session_2.member_id == member_id_2
     assert session_1 != session_2
-
-
-@pytest.mark.asyncio
-async def test_save_message_appends_to_session(mock_db_session, mock_agent_session_model):
-    """Test saving message to session history."""
-    message = {
-        "role": "user",
-        "content": "Tôi có bao nhiêu tiền?",
-        "timestamp": datetime.now(timezone.utc).isoformat(),
-    }
-
-    await save_message(
-        db=mock_db_session,
-        session=mock_agent_session_model,
-        message=message,
-    )
-
-    assert message in mock_agent_session_model.messages
-    mock_db_session.flush.assert_called()
 
 
 @pytest.mark.asyncio
@@ -234,7 +215,7 @@ async def test_get_or_create_session_returns_latest_session_when_multiple_exist(
 
 
 @pytest.mark.asyncio
-async def test_save_message_persists_message_on_real_agent_session(db_session, tenant_id, member_id):
+async def test_append_session_message_persists_message_on_real_agent_session(db_session, tenant_id, member_id):
     """Test save_message persists serialized messages on real model."""
     session = AgentSession(
         tenant_id=tenant_id,
@@ -251,7 +232,7 @@ async def test_save_message_persists_message_on_real_agent_session(db_session, t
         "timestamp": datetime.now(timezone.utc).isoformat(),
     }
 
-    await save_message(db=db_session, session=session, message=message)
+    await append_session_message(db=db_session, session_id=session.id, message=message)
     await db_session.refresh(session)
 
     assert session.messages == [message]

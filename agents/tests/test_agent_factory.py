@@ -1,10 +1,9 @@
 """Tests for agent factory (TDD - RED phase)."""
 import uuid
-from unittest.mock import patch, Mock
+from unittest.mock import Mock, patch
 
 import pytest
 import pytest_asyncio
-
 from agno.guardrails import PromptInjectionGuardrail
 
 from courtpay_agents.agent.factory import create_agent
@@ -211,8 +210,8 @@ def test_config_has_mcp_api_key():
 @pytest.mark.asyncio
 async def test_create_agent_includes_mcp_api_key_header(db_session, tenant_id, member_id, byok_user):
     """Test that MCP connection includes X-MCP-API-Key header."""
-    from unittest.mock import patch
     import datetime
+    from unittest.mock import patch
 
     session_id = str(uuid.uuid4())
 
@@ -297,3 +296,38 @@ async def test_create_agent_uses_agno_database_storage(db_session, mock_mcp_tool
 
         call_kwargs = mock_agent_cls.call_args[1]
         assert call_kwargs["db"] is mock_agno_db
+
+
+@pytest.mark.asyncio
+async def test_a_telegram_follow_up_keeps_the_module_of_its_session(
+    db_session, mock_mcp_tools, tenant_id, member_id, byok_user
+):
+    """A follow-up with no keyword of its own must keep the write tools.
+
+    The photo turn routes itself (an image is a bill). "Tổng là 630.000đ, chia
+    đều cho Alice và Bob" carries no keyword, so without the session's module
+    it fell back to the read-only tools and the amount never reached a tool.
+    """
+    from courtpay_agents.agent.routing import route_for_session
+
+    session_id = str(uuid.uuid4())
+    route_for_session(session_id, "", has_images=True)
+
+    mock_model = Mock()
+    mock_model.id = "gemini-3.5-flash-lite"
+
+    with patch("courtpay_agents.agent.factory.LiteLLMModelFactory.build", return_value=mock_model), \
+         patch("courtpay_agents.agent.factory.MCPTools", return_value=mock_mcp_tools), \
+         patch("courtpay_agents.agent.factory.Agent", return_value=Mock()) as mock_agent_cls:
+
+        await create_agent(
+            session_id=session_id,
+            tenant_id=str(tenant_id),
+            member_id=str(member_id),
+            db=db_session,
+            user_id=str(byok_user),
+            user_message="Tổng là 630.000đ, chia đều cho Alice và Bob.",
+        )
+
+    instructions = mock_agent_cls.call_args[1]["instructions"][0]
+    assert "create_expense" in instructions

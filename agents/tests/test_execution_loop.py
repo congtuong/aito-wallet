@@ -7,6 +7,7 @@ import pytest
 from ag_ui.core import RunAgentInput
 
 from courtpay_agents.agent.execution.loop import prepare_agent_run
+from courtpay_agents.agent.agui.utils import convert_agui_messages_to_agno_messages
 
 
 def _make_run_input(*, state: dict, content: str = "đồng ý") -> RunAgentInput:
@@ -207,3 +208,66 @@ async def test_prepare_agent_run_retryable_plan_hint() -> None:
     assert "do not repeat the identical failed tool call unchanged" in last_msg.lower()
     assert "prefer the alternate lookup or correction flow" in last_msg.lower()
     assert "ask the user only if" in last_msg.lower()
+
+
+_IMAGE_PART = {
+    "type": "image",
+    "source": {"type": "data", "value": "aGk=", "mimeType": "image/png"},
+}
+
+
+@pytest.mark.asyncio
+async def test_pending_action_keeps_the_image_of_the_reply() -> None:
+    """Appending pending state must not replace a multi-part message.
+
+    The suffix used to be f-stringed over ``message.content``: a text+image
+    reply became the repr of the part list, so the model received no image.
+    """
+    agent = Mock()
+    agent.aget_session = AsyncMock(
+        return_value=SimpleNamespace(
+            session_data={
+                "session_state": {
+                    "execution_state": {
+                        "pending_action": {
+                            "type": "confirmation",
+                            "reason": "missing_members",
+                            "payload": {"members": ["Gina"]},
+                        }
+                    }
+                }
+            }
+        )
+    )
+    run_input = RunAgentInput.model_validate(
+        {
+            "threadId": "thread-123",
+            "runId": "run-123",
+            "state": {"tenant_id": "tenant-123"},
+            "messages": [
+                {
+                    "id": "m1",
+                    "role": "user",
+                    "content": [
+                        _IMAGE_PART,
+                        {"type": "text", "text": "đồng ý, tạo hoá đơn này"},
+                    ],
+                }
+            ],
+            "tools": [],
+            "context": [],
+            "forwardedProps": {},
+        }
+    )
+
+    prepared = await prepare_agent_run(agent, run_input)
+    converted = convert_agui_messages_to_agno_messages(prepared.messages)
+    user_message = converted[-1]
+
+    assert user_message.images is not None
+    assert len(user_message.images) == 1
+    assert user_message.images[0].mime_type == "image/png"
+    assert "Pending execution state" in user_message.content
+    assert "Latest user reply signal: confirmed" in user_message.content
+    assert "đồng ý, tạo hoá đơn này" in user_message.content
+    assert "[{'type'" not in user_message.content

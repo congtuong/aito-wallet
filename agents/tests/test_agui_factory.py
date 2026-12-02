@@ -8,7 +8,12 @@ from ag_ui.core import RunAgentInput
 from starlette.requests import Request
 
 from courtpay_agents.agent.agui.auth import AuthUser
-from courtpay_agents.agent.agui_factory import _extract_tenant_id, create_agui_agent
+from courtpay_agents.agent.agui_factory import (
+    _extract_tenant_id,
+    _latest_user_turn,
+    _resolve_route_for_session,
+    create_agui_agent,
+)
 
 
 def _make_request(path: str = "/agui") -> Request:
@@ -104,3 +109,63 @@ async def test_create_agui_agent_uses_verified_membership() -> None:
     assert create_kwargs["telegram_chat_id"] is None
     # The route is decided in code and handed to the factory.
     assert create_kwargs["route"].module is None
+
+
+_IMAGE_PART = {
+    "type": "image",
+    "source": {"type": "data", "value": "aGk=", "mimeType": "image/png"},
+}
+
+
+def _make_run_input_with_messages(messages: list[dict]) -> RunAgentInput:
+    return RunAgentInput.model_validate(
+        {
+            "threadId": "thread-123",
+            "runId": "run-123",
+            "state": {"tenant_id": "tenant-123"},
+            "messages": messages,
+            "tools": [],
+            "context": [],
+            "forwardedProps": {},
+        }
+    )
+
+
+def test_latest_user_turn_reports_an_image_only_message() -> None:
+    """An image-only turn must not borrow the text of an older turn."""
+    run_input = _make_run_input_with_messages(
+        [
+            {"id": "m1", "role": "user", "content": "liệt kê các thành viên"},
+            {"id": "m2", "role": "user", "content": [_IMAGE_PART]},
+        ]
+    )
+
+    text, has_images = _latest_user_turn(run_input)
+
+    assert text == ""
+    assert has_images is True
+
+
+def test_latest_user_turn_reads_text_and_image_together() -> None:
+    run_input = _make_run_input_with_messages(
+        [
+            {
+                "id": "m1",
+                "role": "user",
+                "content": [_IMAGE_PART, {"type": "text", "text": "tạo hoá đơn"}],
+            }
+        ]
+    )
+
+    text, has_images = _latest_user_turn(run_input)
+
+    assert text == "tạo hoá đơn"
+    assert has_images is True
+
+
+def test_an_image_turn_gets_the_expense_write_tools() -> None:
+    """The receipt turn must expose create_expense, not the read-only set."""
+    route = _resolve_route_for_session("sess-image-turn", "", has_images=True)
+
+    assert route.module == "module-expense"
+    assert "create_expense" in route.tools

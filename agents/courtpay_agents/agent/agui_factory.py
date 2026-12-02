@@ -12,14 +12,11 @@ from ag_ui.core import RunAgentInput
 from agno.agent.agent import Agent
 from fastapi import HTTPException, Request
 
-from courtpay_agents.agent.factory import create_agent
 from courtpay_agents.agent.agui.auth import AuthUser
+from courtpay_agents.agent.factory import create_agent
 from courtpay_agents.agent.routing import (
     Route,
-    is_lookup,
-    module_rules,
-    module_tools,
-    route_message,
+    route_for_session,
 )
 from courtpay_agents.agent.session import get_or_create_session
 from courtpay_agents.auth import verify_tenant_member
@@ -48,13 +45,6 @@ logger = logging.getLogger(__name__)
 _AGENT_CACHE_TTL_SECONDS = 300.0
 _AGENT_CACHE: dict[tuple, tuple[float, str, Agent]] = {}
 _AGENT_LOCKS: dict[tuple, asyncio.Lock] = {}
-
-# The module of the last turn, per session. A confirmation ("ok thêm đi")
-# carries no keyword of its own, so the router keeps the module of the
-# turn it confirms — without that the assistant loses the write tools
-# exactly when the user says "go ahead".
-_LAST_MODULE: dict[str, str] = {}
-
 
 def _cache_key(
     *,
@@ -134,62 +124,54 @@ def _message_content_text(content: Any) -> str:
     return ""
 
 
-def _latest_user_message(run_input: RunAgentInput) -> str:
-    """The text of the newest user message in the run input."""
+def _content_part_is_image(part: Any) -> bool:
+    """True when one part of a multi-part message carries an image."""
+    if isinstance(part, dict):
+        return part.get("type") == "image"
+    return getattr(part, "type", None) == "image"
+
+
+def _message_has_image(content: Any) -> bool:
+    """True when a message content payload carries at least one image."""
+    if isinstance(content, list):
+        return any(_content_part_is_image(part) for part in content)
+    return False
+
+
+def _latest_user_turn(run_input: RunAgentInput) -> tuple[str, bool]:
+    """The text and image presence of the newest user message.
+
+    The newest user message is the turn being routed, so an image-only turn
+    must not borrow the text of an older turn: doing that routed the picture
+    with the previous question's module. ``image`` is the backward-compatible
+    single-image field next to the multi-part content.
+    """
     messages = getattr(run_input, "messages", None) or []
     for message in reversed(messages):
-        role = getattr(message, "role", None)
-        if role != "user":
+        if getattr(message, "role", None) != "user":
             continue
-        text = _message_content_text(getattr(message, "content", None))
-        if text:
-            return text
-    return ""
+        content = getattr(message, "content", None)
+        has_image = _message_has_image(content) or bool(getattr(message, "image", None))
+        return _message_content_text(content), has_image
+    return "", False
 
 
-def _continued_route(previous_module: str) -> Route | None:
-    """The route that continues the previous turn's module."""
-    if previous_module:
-        # The previous module is a module name, not a message:
-        # take its tools and rules from the skill files. Routing
-        # the name as if it were a message only worked by
-        # accident (the name contains a keyword of its own
-        # module) and left every other module with the read-only
-        # fallback tools.
-        return Route(
-            module=previous_module,
-            tools=module_tools().get(previous_module, ()),
-            rules=module_rules().get(previous_module, ""),
-            confidence="continued",
-        )
-    return None
-
-
-def _remember_route_module(session_id: str, route: Route) -> None:
-    """Remember the module of this turn for the next one.
-
-    The module is remembered even when it is "no module", so a confirmation
-    never inherits the module of an older turn.
-    """
-    _LAST_MODULE[session_id] = route.module or ""
-
-
-def _resolve_route_for_session(session_id: str, message: str) -> Route:
+def _resolve_route_for_session(
+    session_id: str,
+    message: str,
+    *,
+    has_images: bool = False,
+) -> Route:
     """Route the current message and remember the module for the next turn.
 
     A message the router cannot place continues the conversation: keep the
     module of the turn it belongs to, so a follow-up ("cầu chia đều cho
     Alice, Bob…") keeps the write tools of the module it is answering.
     Without a previous module there is nothing to continue and the read-only
-    fallback applies.
+    fallback applies. An image is placed by the router itself, so it is never
+    a fallback turn.
     """
-    route = route_message(message)
-    previous_module = _LAST_MODULE.get(session_id, "")
-    if route.module is None and previous_module and not is_lookup(message):
-        continued = _continued_route(previous_module)
-        if continued is not None:
-            route = continued
-    _remember_route_module(session_id, route)
+    route = route_for_session(session_id, message, has_images=has_images)
     logger.info(
         "AGUI route: module=%s confidence=%s tools=%d message=%r",
         route.module,
@@ -301,8 +283,10 @@ async def create_agui_agent(
 
         # Route the message now that the session (and therefore the
         # previous turn's module) is known.
-        message = _latest_user_message(run_input)
-        route = _resolve_route_for_session(session_id, message)
+        message, has_images = _latest_user_turn(run_input)
+        route = _resolve_route_for_session(
+            session_id, message, has_images=has_images
+        )
         user_id = current_user.user_id
         # Telegram channel is only known when routing through the Telegram bot;
         # AGUI requests always have None here.

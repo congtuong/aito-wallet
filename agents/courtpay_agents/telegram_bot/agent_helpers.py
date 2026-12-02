@@ -13,6 +13,26 @@ import logging
 
 logger = logging.getLogger("courtpay_agents.telegram_bot.handlers")
 
+def _user_facing_error_text(
+    error: Exception,
+    fallback: str = "❌ Có lỗi xảy ra, vui lòng thử lại.",
+) -> str:
+    """The reply an actionable failure deserves.
+
+    A missing BYOK key is not a transient error: retrying the same message or
+    photo can never work. Telling the user "Có lỗi xảy ra" made them resend
+    images against a turn that had no model at all.
+    """
+    from courtpay_agents.agent.llm.domain import MissingLLMKeyError
+
+    if isinstance(error, MissingLLMKeyError):
+        return (
+            "❌ Tài khoản chưa có API key cho AI. "
+            "Mở ứng dụng → Cài đặt → AI để thêm key rồi gửi lại."
+        )
+    return fallback
+
+
 def _is_timeout_error(error: Exception) -> bool:
     """Identify timeout failures from local stream guard or downstream client/tool layers."""
     if isinstance(error, TimeoutError | asyncio.TimeoutError):

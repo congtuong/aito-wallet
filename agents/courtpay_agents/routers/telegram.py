@@ -115,6 +115,36 @@ async def _enqueue_telegram_update(request: Request, application) -> None:
     try:
         update_json = await request.json()
         update = Update.de_json(data=update_json, bot=application.bot)
+        # One line per delivery: without it a dropped update leaves no trace,
+        # and "the bot ignored my photo" cannot be told apart from "the update
+        # never arrived".
+        kind = next(
+            (
+                name
+                for name in (
+                    "message",
+                    "edited_message",
+                    "channel_post",
+                    "edited_channel_post",
+                    "callback_query",
+                    "inline_query",
+                    "my_chat_member",
+                )
+                if getattr(update, name, None) is not None
+            ),
+            "other",
+        )
+        message = getattr(update, "effective_message", None)
+        chat = getattr(update, "effective_chat", None)
+        logger.info(
+            "Webhook update %s kind=%s chat=%s chat_type=%s photo_res=%s text=%s",
+            update.update_id,
+            kind,
+            getattr(chat, "id", None),
+            getattr(chat, "type", None),
+            len(getattr(message, "photo", None) or []) if message else 0,
+            len(getattr(message, "text", None) or "") if message else 0,
+        )
         # Put the update in python-telegram-bot's internal queue
         await application.update_queue.put(update)
     except Exception as e:

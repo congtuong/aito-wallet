@@ -79,16 +79,22 @@ async def _run_telegram(telegram_bot) -> None:
 
 async def _shutdown_telegram(telegram_bot) -> None:
     """Stop the Telegram bot and release its resources."""
+    updater = getattr(telegram_bot, "updater", None)
     try:
-        if settings.TELEGRAM_MODE == "polling" and telegram_bot.updater:
-            await telegram_bot.updater.stop()
+        if settings.TELEGRAM_MODE == "polling" and updater is not None and updater.running:
+            await updater.stop()
         elif settings.TELEGRAM_MODE == "webhook":
             await telegram_bot.bot.delete_webhook()
             logger.info("Telegram webhook deleted successfully")
     except Exception as e:
         logger.error("Error during Telegram bot shutdown sequence: %s", e)
 
-    await telegram_bot.stop()
+    # A startup that never reached start() leaves the application initialized
+    # but not running. stop() raises there ("This Application is not running!")
+    # and used to abort the service; shutdown() is safe and still releases the
+    # bot session, so gate the one on the flag instead of swallowing both.
+    if telegram_bot.running:
+        await telegram_bot.stop()
     await telegram_bot.shutdown()
 
 

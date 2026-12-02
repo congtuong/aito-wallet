@@ -77,7 +77,7 @@ async def test_post_chat_message_success(client, mock_agent, tenant_id, member_i
     with patch("courtpay_agents.routers.chat.get_or_create_session") as mock_get_session, \
          patch("courtpay_agents.routers.chat.verify_tenant_member", AsyncMock(return_value=mock_membership)), \
          patch("courtpay_agents.routers.chat.create_agent", return_value=mock_agent) as mock_create_agent, \
-         patch("courtpay_agents.routers.chat.save_message"), \
+         patch("courtpay_agents.routers.chat.append_session_message"), \
          patch("courtpay_agents.routers.chat.prepare_chat_run", side_effect=_make_mock_prepare_chat_run()):
         mock_session = MagicMock()
         mock_session.id = uuid.uuid4()
@@ -121,7 +121,7 @@ async def test_post_chat_message_creates_agent_with_correct_params(client, mock_
     with patch("courtpay_agents.routers.chat.get_or_create_session") as mock_get_session, \
          patch("courtpay_agents.routers.chat.verify_tenant_member", AsyncMock(return_value=mock_membership)), \
          patch("courtpay_agents.routers.chat.create_agent", return_value=mock_agent) as mock_create_agent, \
-         patch("courtpay_agents.routers.chat.save_message"), \
+         patch("courtpay_agents.routers.chat.append_session_message"), \
          patch("courtpay_agents.routers.chat.prepare_chat_run", side_effect=_make_mock_prepare_chat_run()):
         mock_session = MagicMock()
         mock_session.id = uuid.uuid4()
@@ -159,7 +159,7 @@ async def test_post_chat_message_saves_user_message(client, mock_agent, tenant_i
     with patch("courtpay_agents.routers.chat.get_or_create_session") as mock_get_session, \
          patch("courtpay_agents.routers.chat.verify_tenant_member", AsyncMock(return_value=mock_membership)), \
          patch("courtpay_agents.routers.chat.create_agent", return_value=mock_agent), \
-         patch("courtpay_agents.routers.chat.save_message") as mock_save, \
+         patch("courtpay_agents.routers.chat.append_session_message") as mock_save, \
          patch("courtpay_agents.routers.chat.prepare_chat_run", side_effect=_make_mock_prepare_chat_run()):
         mock_session = MagicMock()
         mock_session.id = uuid.uuid4()

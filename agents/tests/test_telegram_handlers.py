@@ -136,7 +136,7 @@ async def test_handle_text_message_linked_user(mock_update, mock_context, tenant
     with patch("courtpay_agents.telegram_bot.handlers.get_linked_member", return_value=member_info), \
          patch("courtpay_agents.telegram_bot.handlers.create_agent") as mock_create_agent, \
          patch("courtpay_agents.telegram_bot.handlers.get_or_create_session") as mock_get_session, \
-         patch("courtpay_agents.telegram_bot.handlers.save_message"):
+         patch("courtpay_agents.telegram_bot.handlers.append_session_message") as mock_append:
         # Mock agent
         mock_agent = _make_mock_agent()
         mock_agent.arun = MagicMock(return_value=_stream_chunks())
@@ -149,6 +149,7 @@ async def test_handle_text_message_linked_user(mock_update, mock_context, tenant
             {"role": "user", "content": "Tôi có bao nhiêu tiền?", "timestamp": "2024-01-01T00:00:00Z"},
         ]
         mock_get_session.return_value = mock_session
+        mock_append.return_value = mock_session.messages
 
         await handle_text_message(mock_update, mock_context)
 
@@ -196,7 +197,7 @@ async def test_handle_text_message_forwards_to_agent(mock_update, mock_context, 
     with patch("courtpay_agents.telegram_bot.handlers.get_linked_member", return_value=member_info), \
          patch("courtpay_agents.telegram_bot.handlers.create_agent") as mock_create_agent, \
          patch("courtpay_agents.telegram_bot.handlers.get_or_create_session") as mock_get_session, \
-         patch("courtpay_agents.telegram_bot.handlers.save_message"):
+         patch("courtpay_agents.telegram_bot.handlers.append_session_message") as mock_append:
         mock_agent = _make_mock_agent()
         mock_agent.arun = AsyncMock(return_value="Đã tạo chi tiêu")
         mock_create_agent.return_value = mock_agent
@@ -204,6 +205,7 @@ async def test_handle_text_message_forwards_to_agent(mock_update, mock_context, 
         mock_session = MagicMock()
         mock_session.id = uuid.uuid4()
         mock_get_session.return_value = mock_session
+        mock_append.return_value = mock_session.messages
 
         await handle_text_message(mock_update, mock_context)
 
@@ -300,7 +302,7 @@ async def test_handle_text_message_uses_link_active_session_id_for_dm(
     with patch("courtpay_agents.telegram_bot.handlers.get_linked_member", return_value=member_info), \
          patch("courtpay_agents.telegram_bot.handlers.create_agent") as mock_create_agent, \
          patch("courtpay_agents.telegram_bot.handlers.get_or_create_session") as mock_get_session, \
-         patch("courtpay_agents.telegram_bot.handlers.save_message"):
+         patch("courtpay_agents.telegram_bot.handlers.append_session_message") as mock_append:
         mock_agent = _make_mock_agent()
         mock_agent.arun = AsyncMock(return_value="Bạn có 500,000 VND")
         mock_create_agent.return_value = mock_agent
@@ -308,6 +310,7 @@ async def test_handle_text_message_uses_link_active_session_id_for_dm(
         mock_session = MagicMock()
         mock_session.id = active_session_id
         mock_get_session.return_value = mock_session
+        mock_append.return_value = mock_session.messages
 
         await handle_text_message(mock_update, mock_context)
 
@@ -339,7 +342,7 @@ async def test_handle_text_message_group_uses_shared_group_session_id(
     with patch("courtpay_agents.telegram_bot.handlers.get_linked_member", return_value=member_info), \
          patch("courtpay_agents.telegram_bot.handlers.create_agent") as mock_create_agent, \
          patch("courtpay_agents.telegram_bot.handlers.get_or_create_session") as mock_get_session, \
-         patch("courtpay_agents.telegram_bot.handlers.save_message"):
+         patch("courtpay_agents.telegram_bot.handlers.append_session_message") as mock_append:
         mock_agent = _make_mock_agent()
         mock_agent.arun = MagicMock(return_value=_stream_chunks())
         mock_create_agent.return_value = mock_agent
@@ -350,6 +353,7 @@ async def test_handle_text_message_group_uses_shared_group_session_id(
             {"role": "user", "content": "kiểm tra số dư", "timestamp": "2024-01-01T00:00:00Z"},
         ]
         mock_get_session.return_value = mock_session
+        mock_append.return_value = mock_session.messages
 
         await handle_text_message(mock_update, mock_context)
 
@@ -398,15 +402,13 @@ async def test_handle_text_message_recoverable_stream_failure_returns_clean_erro
     with patch("courtpay_agents.telegram_bot.handlers.get_linked_member", return_value=member_info), \
          patch("courtpay_agents.telegram_bot.handlers.get_or_create_session") as mock_get_session, \
          patch("courtpay_agents.telegram_bot.handlers.create_agent") as mock_create_agent, \
-         patch("courtpay_agents.telegram_bot.handlers.save_message") as mock_save_message, \
+         patch("courtpay_agents.telegram_bot.handlers.append_session_message") as mock_append, \
          patch("courtpay_agents.database.get_db") as mock_get_db, \
          patch("courtpay_agents.agent.db.get_agno_db") as mock_get_agno_db:
         phase1_db = AsyncMock()
         phase2_db = AsyncMock()
-        mock_get_db.side_effect = [
-            _stream_chunks(phase1_db),
-            _stream_chunks(phase2_db),
-        ]
+        # a fresh database per open: the transaction count is not the subject here
+        mock_get_db.side_effect = lambda: _stream_chunks(AsyncMock())
 
         mock_session = MagicMock()
         mock_session.id = active_session_id
@@ -414,6 +416,7 @@ async def test_handle_text_message_recoverable_stream_failure_returns_clean_erro
             {"role": "user", "content": "Tạo thành viên mới", "timestamp": "2024-01-01T00:00:00Z"},
         ]
         mock_get_session.return_value = mock_session
+        mock_append.return_value = mock_session.messages
 
         mock_agent = _make_mock_agent()
         mock_agent.session_id = str(active_session_id)
@@ -444,7 +447,7 @@ async def test_handle_text_message_recoverable_stream_failure_returns_clean_erro
         final_error_text = replies[-1]
         assert "404" not in final_error_text
         assert "có lỗi xảy ra" in final_error_text.lower()
-        assert mock_save_message.await_count == 1
+        assert mock_append.await_count == 1
 
     mock_update.message.text = "Tạo thành viên mới lần nữa"
     mock_update.message.reply_text.reset_mock()
@@ -480,19 +483,15 @@ async def test_handle_text_message_group_retry_reuses_same_external_session_key_
     with patch("courtpay_agents.telegram_bot.handlers.get_linked_member", return_value=member_info), \
          patch("courtpay_agents.telegram_bot.handlers.get_or_create_session", return_value=mock_session) as mock_get_session, \
          patch("courtpay_agents.telegram_bot.handlers.create_agent") as mock_create_agent, \
-         patch("courtpay_agents.telegram_bot.handlers.save_message"), \
+         patch("courtpay_agents.telegram_bot.handlers.append_session_message") as mock_append, \
          patch("courtpay_agents.database.get_db") as mock_get_db, \
          patch("courtpay_agents.agent.db.get_agno_db") as mock_get_agno_db:
         phase1_db_first = AsyncMock()
         phase2_db_first = AsyncMock()
         phase1_db_second = AsyncMock()
         phase2_db_second = AsyncMock()
-        mock_get_db.side_effect = [
-            _stream_chunks(phase1_db_first),
-            _stream_chunks(phase2_db_first),
-            _stream_chunks(phase1_db_second),
-            _stream_chunks(phase2_db_second),
-        ]
+        # a fresh database per open: the transaction count is not the subject here
+        mock_get_db.side_effect = lambda: _stream_chunks(AsyncMock())
 
         failing_agent = _make_mock_agent()
         failing_agent.session_id = str(mock_session.id)
@@ -580,16 +579,14 @@ async def test_handle_text_message_timeout_returns_clean_error_closes_stream_and
     with patch("courtpay_agents.telegram_bot.handlers.get_linked_member", return_value=member_info), \
          patch("courtpay_agents.telegram_bot.handlers.get_or_create_session", return_value=mock_session) as mock_get_session, \
          patch("courtpay_agents.telegram_bot.handlers.create_agent") as mock_create_agent, \
-         patch("courtpay_agents.telegram_bot.handlers.save_message") as mock_save_message, \
+         patch("courtpay_agents.telegram_bot.handlers.append_session_message") as mock_append, \
          patch("courtpay_agents.database.get_db") as mock_get_db, \
          patch("courtpay_agents.agent.db.get_agno_db", return_value=mock_agno_db), \
          patch("courtpay_agents.telegram_bot.handlers.STREAM_CHUNK_TIMEOUT_SECONDS", 0.01):
         phase1_db = AsyncMock()
         phase2_db = AsyncMock()
-        mock_get_db.side_effect = [
-            _stream_chunks(phase1_db),
-            _stream_chunks(phase2_db),
-        ]
+        # a fresh database per open: the transaction count is not the subject here
+        mock_get_db.side_effect = lambda: _stream_chunks(AsyncMock())
 
         mock_agent = _make_mock_agent()
         mock_agent.session_id = str(active_session_id)
@@ -613,7 +610,7 @@ async def test_handle_text_message_timeout_returns_clean_error_closes_stream_and
         final_error_text = mock_update.message.reply_text.await_args_list[-1].args[0]
         assert "timeout" not in final_error_text.lower()
         assert "quá lâu" in final_error_text.lower()
-        assert mock_save_message.await_count == 1
+        assert mock_append.await_count == 1
 
     mock_update.message.text = "Tạo thành viên mới lần nữa"
     mock_update.message.reply_text = AsyncMock()
@@ -704,15 +701,13 @@ async def test_recoverable_error_preserves_retryable_tool_plan(
     with patch("courtpay_agents.telegram_bot.handlers.get_linked_member", return_value=member_info), \
          patch("courtpay_agents.telegram_bot.handlers.get_or_create_session", return_value=MagicMock(id=active_session_id)) as mock_get_session, \
          patch("courtpay_agents.telegram_bot.handlers.create_agent") as mock_create_agent, \
-         patch("courtpay_agents.telegram_bot.handlers.save_message") as mock_save_message, \
+         patch("courtpay_agents.telegram_bot.handlers.append_session_message") as mock_append, \
          patch("courtpay_agents.database.get_db") as mock_get_db, \
          patch("courtpay_agents.agent.db.get_agno_db", return_value=mock_agno_db):
         phase1_db = AsyncMock()
         phase2_db = AsyncMock()
-        mock_get_db.side_effect = [
-            _stream_chunks(phase1_db),
-            _stream_chunks(phase2_db),
-        ]
+        # a fresh database per open: the transaction count is not the subject here
+        mock_get_db.side_effect = lambda: _stream_chunks(AsyncMock())
 
         mock_agent = _make_mock_agent()
         mock_agent.session_id = str(active_session_id)
@@ -786,16 +781,14 @@ async def test_timeout_clears_confirmation_but_not_retryable_plan(
     with patch("courtpay_agents.telegram_bot.handlers.get_linked_member", return_value=member_info), \
          patch("courtpay_agents.telegram_bot.handlers.get_or_create_session", return_value=MagicMock(id=active_session_id)) as mock_get_session, \
          patch("courtpay_agents.telegram_bot.handlers.create_agent") as mock_create_agent, \
-         patch("courtpay_agents.telegram_bot.handlers.save_message") as mock_save_message, \
+         patch("courtpay_agents.telegram_bot.handlers.append_session_message") as mock_append, \
          patch("courtpay_agents.database.get_db") as mock_get_db, \
          patch("courtpay_agents.agent.db.get_agno_db", return_value=mock_agno_db), \
          patch("courtpay_agents.telegram_bot.handlers.STREAM_CHUNK_TIMEOUT_SECONDS", 0.01):
         phase1_db = AsyncMock()
         phase2_db = AsyncMock()
-        mock_get_db.side_effect = [
-            _stream_chunks(phase1_db),
-            _stream_chunks(phase2_db),
-        ]
+        # a fresh database per open: the transaction count is not the subject here
+        mock_get_db.side_effect = lambda: _stream_chunks(AsyncMock())
 
         mock_agent = _make_mock_agent()
         mock_agent.session_id = str(active_session_id)
@@ -809,3 +802,34 @@ async def test_timeout_clears_confirmation_but_not_retryable_plan(
         mock_agno_db.upsert_session.assert_awaited_once()
         persisted = mock_agno_db.upsert_session.await_args.args[0]
         assert persisted.session_data["session_state"]["execution_state"]["pending_action"] is None
+
+
+@pytest.mark.asyncio
+async def test_create_agent_for_run_forwards_the_photo_signal():
+    """A photo turn must route as a bill even with a silent caption.
+
+    `create_agent` routes in code; without the image signal it saw only the
+    generic "phân tích ảnh" sentence and exposed the debt / read-only tools,
+    so a picture could never become an expense.
+    """
+    from courtpay_agents.telegram_bot import agent_run
+
+    async def fake_db():
+        yield MagicMock()
+
+    with patch("courtpay_agents.database.get_db", fake_db), patch(
+        "courtpay_agents.telegram_bot.handlers.create_agent",
+        AsyncMock(return_value=MagicMock()),
+    ) as mock_create_agent:
+        await agent_run._create_agent_for_run(
+            "session-1",
+            "tenant-1",
+            "member-1",
+            "An",
+            "Hãy phân tích ảnh này",
+            "chat-1",
+            user_id="user-1",
+            has_images=True,
+        )
+
+    assert mock_create_agent.call_args.kwargs["has_images"] is True

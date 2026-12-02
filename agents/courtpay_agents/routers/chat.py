@@ -11,7 +11,7 @@ from courtpay_agents.agent.execution.loop import prepare_chat_run
 from courtpay_agents.agent.factory import create_agent
 from courtpay_agents.agent.llm.domain import LLMConfigError
 from courtpay_agents.agent.history import build_agno_messages_from_session
-from courtpay_agents.agent.session import get_or_create_session, save_message
+from courtpay_agents.agent.session import append_session_message, get_or_create_session
 from courtpay_agents.auth import get_current_user, verify_tenant_member
 from courtpay_agents.database import get_db
 
@@ -60,10 +60,10 @@ async def chat_message(
         channel="web",
     )
 
-    # Save user message
-    await save_message(
+    # Save user message (locked append: the history column is shared state)
+    await append_session_message(
         db,
-        session,
+        session.id,
         {
             "role": "user",
             "content": request.message,
@@ -111,9 +111,9 @@ async def chat_message(
     response_text = run_output.get_content_as_string() if run_output.content else ""
 
     # Save assistant response
-    await save_message(
+    await append_session_message(
         db,
-        session,
+        session.id,
         {
             "role": "assistant",
             "content": response_text,

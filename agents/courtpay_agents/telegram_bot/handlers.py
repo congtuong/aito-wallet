@@ -34,7 +34,7 @@ from courtpay_agents.agent.session import (  # noqa: F401
     delete_session,
     get_or_create_session,
     get_sessions_for_member,
-    save_message,
+    append_session_message,
 )
 from courtpay_agents.config import settings  # noqa: F401
 from courtpay_agents.telegram_bot.auth import (  # noqa: F401

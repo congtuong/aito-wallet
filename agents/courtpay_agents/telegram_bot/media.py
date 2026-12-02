@@ -10,6 +10,7 @@ from telegram.constants import ParseMode
 from telegram.ext import ContextTypes
 import mimetypes
 
+from courtpay_agents.telegram_bot.agent_helpers import _user_facing_error_text
 from courtpay_agents.telegram_bot.dependencies import deps
 from courtpay_agents.telegram_bot.dependencies import (
     _has_bot_mention,
@@ -108,7 +109,9 @@ async def _run_photo_message(
             )
             try:
                 await message.reply_text(
-                    "❌ Có lỗi xảy ra khi xử lý ảnh, vui lòng thử lại.",
+                    _user_facing_error_text(
+                        e, "❌ Có lỗi xảy ra khi xử lý ảnh, vui lòng thử lại."
+                    ),
                     parse_mode=ParseMode.MARKDOWN,
                 )
             except Exception:

@@ -61,7 +61,7 @@ async def test_chat_uses_member_id_from_auth_not_request_body(db_session):
         ), patch(
             "courtpay_agents.routers.chat.get_or_create_session", side_effect=mock_get_or_create_session
         ), patch(
-            "courtpay_agents.routers.chat.save_message", side_effect=mock_save_message
+            "courtpay_agents.routers.chat.append_session_message", side_effect=mock_save_message
         ), patch(
             "courtpay_agents.routers.chat.prepare_chat_run", side_effect=mock_prepare_chat_run
         ):
@@ -131,7 +131,7 @@ async def test_chat_session_state_has_verified_context(db_session):
         ), patch(
             "courtpay_agents.routers.chat.get_or_create_session", side_effect=mock_get_or_create_session
         ), patch(
-            "courtpay_agents.routers.chat.save_message", side_effect=mock_save_message
+            "courtpay_agents.routers.chat.append_session_message", side_effect=mock_save_message
         ), patch(
             "courtpay_agents.routers.chat.prepare_chat_run", side_effect=mock_prepare_chat_run
         ):

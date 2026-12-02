@@ -1,7 +1,7 @@
 """Late-bound access to the shared Telegram handler dependencies.
 
 The Telegram handlers are split across focused modules, but the dependency
-names they use (``get_linked_member``, ``save_message``, ``settings`` ...) are
+names they use (``get_linked_member``, ``append_session_message``, ``settings`` ...) are
 still exposed on ``courtpay_agents.telegram_bot.handlers`` because the test
 suite patches them there, e.g.::
 

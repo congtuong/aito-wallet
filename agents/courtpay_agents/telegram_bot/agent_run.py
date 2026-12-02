@@ -19,6 +19,10 @@ import json
 import uuid
 
 from courtpay_agents.telegram_bot.dependencies import deps
+from courtpay_agents.telegram_bot.receipt import (
+    extract_receipt_digest,
+    resolve_receipt_model,
+)
 from courtpay_agents.telegram_bot.qr_delivery import (
     extract_qr_items,
     format_qr_caption,
@@ -105,6 +109,10 @@ class _TelegramRunState:
         # QR results are held until the run finishes, then sent as photos.
         self.qr_items: list[dict] = []
         self.qr_ids: set[tuple[str, str]] = set()
+        # Set when the model/provider failed mid-run. agno reports this as a
+        # run_error event instead of raising, so without it a dead API key
+        # looked exactly like a successful turn.
+        self.error_message: str | None = None
 
 async def _reply_unlinked_user(update: Update, context: ContextTypes.DEFAULT_TYPE, chat) -> None:
     """Notify a user whose Telegram account is not linked to a member account."""
@@ -188,15 +196,36 @@ async def _resolve_message_context(
             db, member_info, chat
         )
         agno_session_id = str(session.id)
+        session_row_id = session.id
+        await db.commit()
+        break  # short transaction closed before any provider call
 
-        # Save user message
-        user_content = user_text
-        if images:
-            user_content = f"{user_text}\n\n[Ảnh đính kèm: {len(images)} ảnh]"
+    link = member_info.get("link")
 
-        await deps.save_message(
+    # Read the bill outside any database transaction: the vision call can take
+    # seconds, and a group chat keeps reading the same session meanwhile.
+    user_content = user_text
+    if images:
+        user_content = f"{user_text}\n\n[Ảnh đính kèm: {len(images)} ảnh]"
+        digest = None
+        if link and link.user_id:
+            async for db in get_db():
+                config = await resolve_receipt_model(db, link.user_id)
+                break
+            if config is not None:
+                digest = await extract_receipt_digest(config, link.user_id, images)
+        # The photo is in this turn only; save the bill as text so later turns
+        # can answer "gồm những gì" from the conversation itself.
+        if digest:
+            user_content = (
+                f"{user_text}\n\n[Ảnh đính kèm: {len(images)} ảnh — "
+                f"nội dung trích xuất]\n{digest}"
+            )
+
+    async for db in get_db():
+        session_messages = await deps.append_session_message(
             db,
-            session,
+            session_row_id,
             {
                 "role": "user",
                 "content": user_content,
@@ -204,17 +233,15 @@ async def _resolve_message_context(
             },
         )
         await db.commit()
-        break  # exit async-for; session is committed
+        break
 
-    # Capture message history before session object goes out of scope
-    link = member_info.get("link")
     return _ResolvedMessageContext(
         tenant_id=tenant_id_str,
         member_id=member_id_str,
         member_name=member_info.get("member_name") or "",
         user_id=str(link.user_id) if link and link.user_id else None,
         agno_session_id=agno_session_id,
-        session_messages=session.messages,
+        session_messages=session_messages,
         session_id=session_id,
     )
 
@@ -226,12 +253,15 @@ async def _create_agent_for_run(
     user_text: str,
     chat_id_str: str,
     user_id: str | None = None,
+    has_images: bool = False,
 ):
     """Create the agent in a fresh, short-lived DB session.
 
     The user's text and name are passed through so the factory routes the
     turn in code. Without them every Telegram turn fell back to the
-    read-only tool set, and the assistant could not create anything.
+    read-only tool set, and the assistant could not create anything. A photo
+    without a telling caption is a bill, so the picture itself is part of
+    the routing signal.
     """
     from courtpay_agents.database import get_db
 
@@ -243,6 +273,7 @@ async def _create_agent_for_run(
             db=db,
             telegram_chat_id=chat_id_str,
             user_message=user_text,
+            has_images=has_images,
             member_name=member_name or None,
             user_id=user_id,
         )
@@ -297,10 +328,16 @@ async def _start_typing_indicator(update: Update, context: ContextTypes.DEFAULT_
         except Exception:
             pass
 
-        await context.bot.send_chat_action(
-            chat_id=update.effective_chat.id,
-            action=ChatAction.TYPING
-        )
+        # Cosmetic: a rejected chat action (chat deleted, flood limit) must not
+        # abort the turn after the agent already ran — the answer would be lost
+        # before it is persisted or sent.
+        try:
+            await context.bot.send_chat_action(
+                chat_id=update.effective_chat.id,
+                action=ChatAction.TYPING,
+            )
+        except Exception as exc:
+            logger.warning("Typing indicator failed: %s", exc)
 
 async def _handle_tool_call_started(chunk, update: Update, state: _TelegramRunState) -> None:
     """Record a tool call.
@@ -363,6 +400,14 @@ async def _consume_agent_stream(
             content = deps.extract_response_chunk_content(chunk)
             if content:
                 state.full_response += content
+
+        elif chunk.event == RunEvent.run_error:
+            state.error_message = (
+                getattr(chunk, "content", None)
+                or getattr(chunk, "error_type", None)
+                or "unknown error"
+            )
+            logger.error("Telegram agent run failed: %s", state.error_message)
 
 def _is_recoverable_failure(error: Exception) -> bool:
     """Whether a failure should clear the session's pending action."""
@@ -427,9 +472,9 @@ async def _persist_assistant_response(
     async for db in get_db():
         session = await db.get(session_model, uuid.UUID(agno_session_id))
         if session:
-            await deps.save_message(
+            await deps.append_session_message(
                 db,
-                session,
+                session.id,
                 {
                     "role": "assistant",
                     "content": response_text,
@@ -458,16 +503,19 @@ async def _send_final_response(update: Update, state: _TelegramRunState) -> None
     elif state.qr_items:
         # The QR photo caption already answers; no extra ack needed.
         return
-    elif state.tracker.order:
+    elif state.tracker.order and not state.error_message:
         # Tools ran but the model returned no prose — never leave the
         # user with silence now that the progress log is gone.
         await update.message.reply_text(
             "✅ Đã xử lý xong.", parse_mode=ParseMode.MARKDOWN
         )
     else:
-        # Fallback if no content and no tools
+        # Nothing was written, nothing was said: the turn failed. A green
+        # "Đã xử lý" here is a false acknowledgement - the user believes the
+        # expense/payment exists when no tool ran.
         await update.message.reply_text(
-            "✅ Đã xử lý yêu cầu của bạn.", parse_mode=ParseMode.MARKDOWN
+            "⚠️ Không xử lý được yêu cầu này. Vui lòng thử lại.",
+            parse_mode=ParseMode.MARKDOWN,
         )
 
 async def _set_completion_reaction(update: Update) -> None:
@@ -544,12 +592,15 @@ async def _finish_agent_run(
     )
 
     # ── Phase 3: DB write — save assistant response ──
-    response_text = state.full_response.strip() or "✅ Đã xử lý xong."
-    await _persist_assistant_response(
-        AgentSession,
-        agno_session_id,
-        response_text,
-    )
+    # A failed turn has no answer to store; writing "Đã xử lý xong." would
+    # feed the next turn a success that never happened.
+    response_text = state.full_response.strip()
+    if response_text:
+        await _persist_assistant_response(
+            AgentSession,
+            agno_session_id,
+            response_text,
+        )
 
     # QR images first, then the short prose answer.
     await _send_qr_photos(update, context, state.qr_items)
@@ -590,6 +641,7 @@ async def _process_user_message(
         user_text,
         chat_id_str,
         message_context.user_id,
+        has_images=bool(images),
     )
 
     agno_messages = _build_agno_messages(

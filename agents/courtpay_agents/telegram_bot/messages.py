@@ -8,6 +8,7 @@ from telegram import Update
 from telegram.constants import ParseMode
 from telegram.ext import ContextTypes
 
+from courtpay_agents.telegram_bot.agent_helpers import _user_facing_error_text
 from courtpay_agents.telegram_bot.dependencies import (
     _has_bot_mention,
     _is_group_chat,
@@ -220,7 +221,7 @@ async def _run_text_message(
             )
             try:
                 await update.message.reply_text(
-                    "❌ Có lỗi xảy ra, vui lòng thử lại.",
+                    _user_facing_error_text(e),
                     parse_mode=ParseMode.MARKDOWN,
                 )
             except Exception:

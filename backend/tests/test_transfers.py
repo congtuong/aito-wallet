@@ -269,6 +269,55 @@ async def test_list_transfers(db_session):
 
 
 @pytest.mark.asyncio
+async def test_list_transfers_excludes_hidden_statuses(db_session):
+    """Cancelled/rejected rows must leave the count, not just the page.
+
+    The finance page hides them; filtering after pagination let a page hold
+    only hidden rows and told the pager a count the user could not reach.
+    """
+    tenant_id = uuid.uuid4()
+    from_member_id = uuid.uuid4()
+    to_member_id = uuid.uuid4()
+    db_session.add_all(
+        [
+            TenantMember(
+                id=from_member_id,
+                tenant_id=tenant_id,
+                name="From",
+                balance=0,
+                joined_at=datetime.now(),
+            ),
+            TenantMember(
+                id=to_member_id,
+                tenant_id=tenant_id,
+                name="To",
+                balance=0,
+                joined_at=datetime.now(),
+            ),
+        ]
+    )
+    await db_session.commit()
+
+    service = TransferService(db_session)
+    for status in ("completed", "cancelled"):
+        await service.create(
+            tenant_id=tenant_id,
+            cash_out_id=None,
+            from_id=from_member_id,
+            to_id=to_member_id,
+            amount=10_000,
+            created_by=from_member_id,
+            status=status,
+        )
+
+    transfers, total = await service.list(
+        tenant_id, exclude_status=["cancelled", "rejected"]
+    )
+    assert total == 1
+    assert [t.status for t in transfers] == ["completed"]
+
+
+@pytest.mark.asyncio
 async def test_delete_manual_transfer_success(db_session):
     tenant_id = uuid.uuid4()
     from_member_id = uuid.uuid4()

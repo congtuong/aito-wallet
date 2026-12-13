@@ -1,5 +1,4 @@
 "use client";
-import { useMemo } from "react";
 import { Card, CardContent } from "@/components/cash-out/ui/card";
 import { Button } from "@/components/members/ui/button";
 import { Badge } from "@/components/members/ui/badge";
@@ -39,6 +38,7 @@ export interface FinanceTabState {
   members: MemberResponse[];
   expenses: {
     items: CashOutResponse[];
+    total: number;
     loading: boolean;
     page: number;
     pageSize: number;
@@ -48,6 +48,7 @@ export interface FinanceTabState {
   };
   payments: {
     items: PaymentResponse[];
+    total: number;
     loading: boolean;
     page: number;
     pageSize: number;
@@ -57,6 +58,7 @@ export interface FinanceTabState {
   };
   transfers: {
     items: TransferResponse[];
+    total: number;
     loading: boolean;
     page: number;
     pageSize: number;
@@ -66,6 +68,7 @@ export interface FinanceTabState {
   };
   activities: {
     items: ActivityLogResponse[];
+    total: number;
     loading: boolean;
     page: number;
     pageSize: number;
@@ -106,7 +109,7 @@ function TabSummary({
   icon,
 }: {
   count: number;
-  total: number;
+  total?: number;
   totalTone?: "destructive" | "emerald" | "primary";
   countLabel?: string;
   totalLabel?: string;
@@ -117,41 +120,39 @@ function TabSummary({
     emerald: "text-accent dark:text-accent",
     primary: "text-foreground",
   } as const;
+  const showTotal = totalLabel !== undefined && total !== undefined;
   return (
     <div className="flex items-center gap-3 text-xs text-muted-foreground">
       {icon}
       <span>
         {countLabel ? `${countLabel}: ` : ""}
-        <span className="text-foreground font-medium tabular-nums">{count}</span>
-      </span>
-      <span className="h-3 w-px bg-border" />
-      <span>
-        {totalLabel ? `${totalLabel}: ` : ""}
         <span
-          data-testid="tab-summary-total"
-          className={`font-semibold tabular-nums ${tones[totalTone]}`}
+          data-testid="tab-summary-count"
+          className="text-foreground font-medium tabular-nums"
         >
-          {formatVnd(total)}
+          {count}
         </span>
       </span>
+      {showTotal && (
+        <>
+          <span className="h-3 w-px bg-border" />
+          <span>
+            {totalLabel ? `${totalLabel}: ` : ""}
+            <span
+              data-testid="tab-summary-total"
+              className={`font-semibold tabular-nums ${tones[totalTone]}`}
+            >
+              {formatVnd(total)}
+            </span>
+          </span>
+        </>
+      )}
     </div>
   );
 }
 
 export function ExpensesView({ s }: { s: FinanceTabState }) {
   const { expenses, intlLocale, t, handlers } = s;
-  const summary = useMemo(() => {
-    // Only a closed invoice is money spent. Pending approvals stay in the list
-    // so they can be acted on, but their amount is not spend yet.
-    const total = expenses.items.reduce(
-      (acc, e) => (e?.status === "closed" ? acc + (e.total_amount || 0) : acc),
-      0,
-    );
-    const open = expenses.items.filter(
-      (e) => e?.status === "open" || e?.status === "pending_approval",
-    ).length;
-    return { total, open, count: expenses.items.length };
-  }, [expenses.items]);
 
   if (expenses.loading && expenses.items.length === 0) {
     return (
@@ -172,11 +173,8 @@ export function ExpensesView({ s }: { s: FinanceTabState }) {
   return (
     <div className="space-y-3">
       <TabSummary
-        count={summary.count}
-        total={summary.total}
-        totalTone="destructive"
+        count={expenses.total}
         countLabel={t("finance.expenses.summary.count")}
-        totalLabel={t("finance.expenses.summary.total")}
         icon={<Receipt className="h-3.5 w-3.5" />}
       />
       <div className="grid gap-3 max-h-[60vh] overflow-y-auto pr-1 custom-scrollbar animate-page-in">
@@ -242,15 +240,6 @@ export function ExpensesView({ s }: { s: FinanceTabState }) {
 
 export function PaymentsView({ s }: { s: FinanceTabState }) {
   const { payments, members, currentMember, isProcessing, t, handlers } = s;
-  const summary = useMemo(() => {
-    // A pending claim is not income until the receiver verifies it.
-    const total = payments.items.reduce(
-      // PaymentService.verify writes `completed`; `verified` never leaves the API.
-      (acc, p) => (p?.status === "completed" ? acc + (p.amount || 0) : acc),
-      0,
-    );
-    return { total, count: payments.items.length };
-  }, [payments.items]);
 
   if (payments.loading && payments.items.length === 0) {
     return (
@@ -260,44 +249,19 @@ export function PaymentsView({ s }: { s: FinanceTabState }) {
     );
   }
   if (payments.items.length === 0) {
-    // The cancelled/rejected rows are filtered out client-side, so an empty
-    // page is not necessarily an empty list. Keep the pager reachable.
-    const hasOlderPages = payments.totalPages > 1;
     return (
-      <div className="space-y-3">
-        <EmptyState
-          title={t(
-            hasOlderPages
-              ? "finance.activity.emptyFiltered.title"
-              : "finance.payments.empty.title",
-          )}
-          body={t(
-            hasOlderPages
-              ? "finance.activity.emptyFiltered.body"
-              : "finance.payments.empty.body",
-          )}
-          icon={<ArrowDownLeft className="h-7 w-7" />}
-        />
-        {hasOlderPages && (
-          <PaginationControls
-            currentPage={payments.page}
-            totalPages={payments.totalPages}
-            onPageChange={payments.setPage}
-            pageSize={payments.pageSize}
-            onPageSizeChange={payments.setPageSize}
-          />
-        )}
-      </div>
+      <EmptyState
+        title={t("finance.payments.empty.title")}
+        body={t("finance.payments.empty.body")}
+        icon={<ArrowDownLeft className="h-7 w-7" />}
+      />
     );
   }
   return (
     <div className="space-y-3">
       <TabSummary
-        count={summary.count}
-        total={summary.total}
-        totalTone="emerald"
+        count={payments.total}
         countLabel={t("finance.payments.summary.count")}
-        totalLabel={t("finance.payments.summary.total")}
         icon={<ArrowDownLeft className="h-3.5 w-3.5" />}
       />
       <div className="grid gap-3 max-h-[60vh] overflow-y-auto pr-1 custom-scrollbar animate-page-in">
@@ -391,16 +355,6 @@ export function PaymentsView({ s }: { s: FinanceTabState }) {
 
 export function TransfersView({ s }: { s: FinanceTabState }) {
   const { transfers, members, currentMember, isProcessing, t, handlers, helpers } = s;
-  const summary = useMemo(() => {
-    // A partially paid transfer has already moved `paid_amount`; counting
-    // only completed rows made the header understate money moved.
-    const total = transfers.items.reduce((acc, tr) => {
-      if (tr?.status === "completed") return acc + (tr.amount || 0);
-      if (tr?.status === "partially_paid") return acc + (tr.paid_amount || 0);
-      return acc;
-    }, 0);
-    return { total, count: transfers.items.length };
-  }, [transfers.items]);
 
   if (transfers.loading && transfers.items.length === 0) {
     return (
@@ -410,44 +364,19 @@ export function TransfersView({ s }: { s: FinanceTabState }) {
     );
   }
   if (transfers.items.length === 0) {
-    // Same filtering caveat as payments: an empty page may be followed by
-    // pages that still hold visible rows.
-    const hasOlderPages = transfers.totalPages > 1;
     return (
-      <div className="space-y-3">
-        <EmptyState
-          title={t(
-            hasOlderPages
-              ? "finance.activity.emptyFiltered.title"
-              : "finance.transfers.empty.title",
-          )}
-          body={t(
-            hasOlderPages
-              ? "finance.activity.emptyFiltered.body"
-              : "finance.transfers.empty.body",
-          )}
-          icon={<ArrowRightLeft className="h-7 w-7" />}
-        />
-        {hasOlderPages && (
-          <PaginationControls
-            currentPage={transfers.page}
-            totalPages={transfers.totalPages}
-            onPageChange={transfers.setPage}
-            pageSize={transfers.pageSize}
-            onPageSizeChange={transfers.setPageSize}
-          />
-        )}
-      </div>
+      <EmptyState
+        title={t("finance.transfers.empty.title")}
+        body={t("finance.transfers.empty.body")}
+        icon={<ArrowRightLeft className="h-7 w-7" />}
+      />
     );
   }
   return (
     <div className="space-y-3">
       <TabSummary
-        count={summary.count}
-        total={summary.total}
-        totalTone="primary"
+        count={transfers.total}
         countLabel={t("finance.transfers.summary.count")}
-        totalLabel={t("finance.transfers.summary.total")}
         icon={<ArrowRightLeft className="h-3.5 w-3.5" />}
       />
       <div className="grid gap-3 max-h-[60vh] overflow-y-auto pr-1 custom-scrollbar animate-page-in">
@@ -581,15 +510,6 @@ export function TransfersView({ s }: { s: FinanceTabState }) {
 
 export function HistoryView({ s }: { s: FinanceTabState }) {
   const { activities, intlLocale, t } = s;
-  const summary = useMemo(() => {
-    // eslint-disable-next-line react-hooks/purity
-    const now = Date.now();
-    const last24h = activities.items.filter((a) => {
-      if (!a?.created_at) return false;
-      return now - new Date(a.created_at).getTime() < 24 * 3600 * 1000;
-    }).length;
-    return { count: activities.items.length, last24h };
-  }, [activities.items]);
 
   if (activities.loading && activities.items.length === 0) {
     return (
@@ -601,11 +521,8 @@ export function HistoryView({ s }: { s: FinanceTabState }) {
   return (
     <div className="space-y-3">
       <TabSummary
-        count={summary.count}
-        total={summary.last24h}
-        totalTone="primary"
+        count={activities.total}
         countLabel={t("finance.history.summary.count")}
-        totalLabel={t("finance.history.summary.last24h")}
         icon={<ActivityIcon className="h-3.5 w-3.5" />}
       />
       <Card className="rounded-xl border border-border overflow-hidden bg-card">

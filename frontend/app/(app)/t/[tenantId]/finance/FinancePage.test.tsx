@@ -83,8 +83,7 @@ jest.mock("@/components/members/context/locale-context", () => ({
         "finance.activity.filter.payments": "Payments",
         "finance.activity.filter.transfers": "Transfers",
         "finance.activity.filter.audit": "Audit",
-        "finance.activity.summary.total": "{count} records total",
-        "finance.activity.open": "Tap to open",
+        "finance.activity.summary.events": "{count} activity events",
         "finance.activity.empty": "Nothing yet",
       };
       return dict[key] || key;
@@ -177,12 +176,24 @@ jest.mock("@/lib/api", () => ({
       joined_at: "2024-01-01",
     }),
   },
+  reportApi: {
+    summary: jest.fn().mockResolvedValue({
+      total_payments: 0,
+      total_cash_outs: 0,
+      total_transfers: 0,
+      pending_cash_outs_count: 0,
+      pending_cash_outs_amount: 0,
+      by_category: [],
+    }),
+    monthly: jest.fn().mockResolvedValue([]),
+  },
   formatVnd: (val: number) => `${val} VND`,
 }));
 
 jest.mock("@/components/finance/hooks/use-paginated-data", () => ({
   usePaginatedData: jest.fn().mockReturnValue({
     items: [],
+    total: 0,
     totalPages: 0,
     loading: false,
     page: 1,
@@ -273,6 +284,7 @@ describe("FinancePage", () => {
     mockedUsePaginatedData
       .mockReturnValueOnce({
         items: [{ id: "m1", name: "Member 1" }],
+        total: 0,
         totalPages: 1,
         loading: false,
         page: 1,
@@ -291,6 +303,7 @@ describe("FinancePage", () => {
             created_at: new Date().toISOString(),
           },
         ],
+        total: 0,
         totalPages: 1,
         loading: false,
         page: 1,
@@ -308,6 +321,7 @@ describe("FinancePage", () => {
             created_at: new Date().toISOString(),
           },
         ],
+        total: 0,
         totalPages: 1,
         loading: false,
         page: 1,
@@ -325,6 +339,7 @@ describe("FinancePage", () => {
             created_at: new Date().toISOString(),
           },
         ],
+        total: 0,
         totalPages: 1,
         loading: false,
         page: 1,
@@ -343,6 +358,7 @@ describe("FinancePage", () => {
             created_at: new Date().toISOString(),
           },
         ],
+        total: 0,
         totalPages: 1,
         loading: false,
         page: 1,
@@ -376,6 +392,7 @@ describe("FinancePage", () => {
     mockedUsePaginatedData
       .mockReturnValueOnce({
         items: [{ id: "m1", name: "Member 1" }],
+        total: 0,
         totalPages: 1,
         loading: false,
         page: 1,
@@ -386,6 +403,7 @@ describe("FinancePage", () => {
       })
       .mockReturnValueOnce({
         items: [],
+        total: 0,
         totalPages: 0,
         loading: true,
         page: 1,

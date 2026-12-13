@@ -16,6 +16,15 @@ export interface ReportSummary {
   by_category: CategorySummary[]
 }
 
+/** One month of money in and out, server-aggregated (not a page of rows). */
+export interface MonthlyBreakdown {
+  /** ISO date (`YYYY-MM-DD`) marking the month. */
+  month: string
+  total_payments: number
+  total_cash_outs: number
+  total_transfers: number
+}
+
 /** A single debt row between two members — mirror of the backend
  *  ``courtpay.schemas.report.DebtEntry`` schema. */
 export interface DebtEntry {

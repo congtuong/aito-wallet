@@ -4,9 +4,25 @@ import { request } from './http'
 import type { PaginatedData } from './http'
 
 // --- Recurring ---
+export interface RecurringListFilters {
+  is_active?: boolean
+}
+
 export const recurringApi = {
-  list(tenantId: string, page: number = 1, page_size: number = 20): Promise<PaginatedData<RecurringCashOutResponse>> {
-    return request(`/api/tenants/${tenantId}/recurring?page=${page}&page_size=${page_size}`)
+  list(
+    tenantId: string,
+    page: number = 1,
+    page_size: number = 20,
+    filters: RecurringListFilters = {},
+  ): Promise<PaginatedData<RecurringCashOutResponse>> {
+    const params = new URLSearchParams({
+      page: String(page),
+      page_size: String(page_size),
+    })
+    if (filters.is_active !== undefined) {
+      params.set('is_active', String(filters.is_active))
+    }
+    return request(`/api/tenants/${tenantId}/recurring?${params.toString()}`)
   },
 
   create(

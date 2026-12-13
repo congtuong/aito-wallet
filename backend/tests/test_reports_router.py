@@ -216,3 +216,29 @@ async def test_export_unsupported_format_service_integration(db_session):
     # Test with unsupported format - should raise ValueError
     with pytest.raises(ValueError, match="Unsupported format"):
         await export_to_csv(db_session, tenant.id, "excel")
+
+
+def test_monthly_statement_groups_by_a_literal_month():
+    """SELECT and GROUP BY must share one literal expression.
+
+    Two bind parameters for the month unit are distinct to PostgreSQL, which
+    then rejects the SELECT expression as ungrouped. This is the query that
+    made /reports/monthly return 500 against Postgres while passing on the
+    SQLite test database.
+    """
+    from sqlalchemy.dialects import postgresql
+
+    from courtpay.models.transfer import Transfer
+    from courtpay.services.reporting.service import monthly_total_statement
+
+    stmt = monthly_total_statement(
+        Transfer,
+        Transfer.amount,
+        Transfer.tenant_id == uuid.uuid4(),
+        Transfer.status == "completed",
+    )
+    sql = str(stmt.compile(dialect=postgresql.dialect()))
+
+    assert "date_trunc('month', transfers.created_at)" in sql
+    assert "GROUP BY date_trunc('month', transfers.created_at)" in sql
+    assert sql.count("date_trunc('month', transfers.created_at)") == 2

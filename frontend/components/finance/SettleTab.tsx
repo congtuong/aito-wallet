@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { useLocale } from "@/components/members/context/locale-context";
 import { E } from "@/lib/motion/tokens";
 import { whenMotionAllowed } from "@/components/motion/when-motion-allowed";
-import { memberApi, settlementApi, transferApi } from "@/lib/api";
+import { memberApi, settlementApi } from "@/lib/api";
 import {
   SettleBatchList,
   type SettleBatchFilter,
@@ -18,7 +18,6 @@ import { SettleMetricStrip } from "./parts/SettleMetricStrip";
 import { SettleSettlementDialog } from "./parts/SettleSettlementDialog";
 import type {
   DebtPair,
-  DebtSummaryResponse,
   NetDebtPair,
   SettlementBatchResponse,
 } from "@/components/members/types/settlement";
@@ -57,8 +56,6 @@ export function SettleTab({ tenantId }: SettleTabProps) {
   const containerRef = useRef<HTMLDivElement>(null);
 
   const [members, setMembers] = useState<MemberResponse[]>([]);
-  const [summary, setSummary] = useState<DebtSummaryResponse | null>(null);
-  const [summaryKey, setSummaryKey] = useState(0);
 
   const [simplifiedDebts, setSimplifiedDebts] = useState<NetDebtPair[]>([]);
   const [settlementBatches, setSettlementBatches] = useState<
@@ -74,23 +71,6 @@ export function SettleTab({ tenantId }: SettleTabProps) {
   );
   const [isViewBatchModalOpen, setIsViewBatchModalOpen] = useState(false);
   const [isBulkCreating, setIsBulkCreating] = useState(false);
-
-  const refreshSummary = useCallback(() => setSummaryKey((k) => k + 1), []);
-
-  useEffect(() => {
-    let cancelled = false;
-    transferApi
-      .debtSummary(tenantId)
-      .then((data) => {
-        if (!cancelled) setSummary(data);
-      })
-      .catch((error: unknown) => {
-        if (!cancelled) console.error(error);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [tenantId, summaryKey]);
 
   useEffect(() => {
     memberApi
@@ -242,9 +222,6 @@ export function SettleTab({ tenantId }: SettleTabProps) {
   const handleSettlementSuccess = () => {
     refreshSettlementBatches();
     refreshSimplifiedDebts();
-    // The metric strip reads the cached debt summary; without this it kept
-    // showing the debt the user just paid (and inviting another payment).
-    refreshSummary();
   };
 
   return (
@@ -289,10 +266,9 @@ export function SettleTab({ tenantId }: SettleTabProps) {
       {/* Metric strip — kept compact, not as the focus */}
       <SettleMetricStrip
         t={t}
-        remainingDebt={summary?.my_remaining_amount}
-        credit={summary?.my_credit}
-        progressingCount={summary?.progressing_count}
-        partiallyPaidCount={summary?.partially_paid_count}
+        remainingDebt={owedByYouTotal}
+        credit={owedToYouTotal}
+        openBatches={activeCount}
       />
 
       {/* Active / Done batches */}

@@ -8,6 +8,7 @@ import { useAuth } from "@/components/cash-out/context/auth";
 import { tenantApi } from "@/components/settings/api/tenant";
 import { memberApi } from "@/components/members/api/member";
 import { isStaffRole } from "@/lib/helpers/roles";
+import { memberSurfaceRedirectPath } from "@/lib/helpers/member-surface";
 import type { TenantListResponse } from "@/components/settings/types/tenant";
 import { shouldShowCopilotPanel } from "@/lib/copilot/copilot-panel";
 import { usePathname } from "next/navigation";
@@ -187,15 +188,20 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
     Boolean(membershipRole) &&
     !isStaffRole(membershipRole);
 
+  const memberDestination = memberSurfaceRedirectPath(
+    tenantId ?? "",
+    pathname,
+    membershipRole,
+    membershipSettled,
+  );
+
   useEffect(() => {
-    if (!isTenantScopedRoute || !isMemberSurface || !tenantId) return;
-    // Telegram linking is onboarding: a member who just registered is sent
-    // here by the registration flow, before they have any other member
-    // surface. Bouncing them to /share here would make the step
-    // unreachable.
-    if (/^\/t\/[^/]+\/telegram-link\/?$/.test(pathname)) return;
-    router.replace(`/t/${tenantId}/share`);
-  }, [isTenantScopedRoute, isMemberSurface, router, tenantId, pathname]);
+    // Staff keep `/finance`; members land on the portal view that matches the
+    // management route they asked for. Telegram linking is onboarding and is
+    // left reachable (the helper returns null for it).
+    if (!isTenantScopedRoute || !tenantId || !memberDestination) return;
+    router.replace(memberDestination);
+  }, [isTenantScopedRoute, memberDestination, router, tenantId]);
 
   // Duo shell: drive the mobile header's liquid scroll-progress line.
   // Compact viewports scroll the document (fixed bars, native momentum);

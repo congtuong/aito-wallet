@@ -1,8 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
 import {
-  Activity as ActivityIcon,
   ClipboardList,
   Loader2,
   Receipt,
@@ -10,8 +8,8 @@ import {
   ArrowRightLeft,
 } from "lucide-react";
 import { type FinanceTabState } from "@/components/finance/FinanceTabViews";
-import { ActivityAllView } from "./parts/ActivityAllView";
 import {
+  type ActivityCounts,
   type ActivityFilter,
   type ActivityFilterOption,
 } from "./parts/ActivityFilterBar";
@@ -22,8 +20,9 @@ type Filter = ActivityFilter;
 
 interface Props {
   s: FinanceTabState;
-  /** Deep-link target, e.g. `?filter=transfers` from a debt request. */
-  initialFilter?: Filter;
+  /** Selected slice; owned by the page so `?filter=` and charts can drive it. */
+  filter: Filter;
+  onFilterChange: (filter: Filter) => void;
 }
 
 // Per-filter loading so the switcher feels snappy: only the first paint of
@@ -37,21 +36,17 @@ function isSliceLoading(filter: Filter, s: FinanceTabState): boolean {
         ? s.payments
         : filter === "transfers"
           ? s.transfers
-          : filter === "audit"
-            ? s.activities
-            : null;
-  return slice !== null && slice.loading && slice.items.length === 0;
+          : s.activities;
+  return slice.loading && slice.items.length === 0;
 }
 
 // Aggregated activity surface — replaces the standalone Expenses / Payments /
 // Transfers / Audit tabs with a single switcher. The page calls this once with
 // the already-fetched finance data; we just slice what we show.
-export function ActivityTab({ s, initialFilter = "all" }: Props) {
+export function ActivityTab({ s, filter, onFilterChange }: Props) {
   const { t } = useLocale();
-  const [filter, setFilter] = useState<Filter>(initialFilter);
 
   const filters: ActivityFilterOption[] = [
-    { value: "all", label: t("finance.activity.filter.all"), icon: ActivityIcon },
     {
       value: "expenses",
       label: t("finance.activity.filter.expenses"),
@@ -74,28 +69,18 @@ export function ActivityTab({ s, initialFilter = "all" }: Props) {
     },
   ];
 
-  // Global counts so the user can see what they're filtering from even after
-  // they pick a slice. `last24h` mirrors the History summary line.
-  const totals = {
-    expenses: s.expenses.items.length,
-    payments: s.payments.items.length,
-    transfers: s.transfers.items.length,
-    audit: s.activities.items.length,
+  // Server counts, so the overview describes the whole ledger instead of the
+  // rows that happen to sit on the current page.
+  // Slices overlap (a verified top-up is also a transfer), so there is no
+  // meaningful "all records" sum. Each chip carries its own server total.
+  const counts: ActivityCounts = {
+    expenses: s.expenses.total,
+    payments: s.payments.total,
+    transfers: s.transfers.total,
+    audit: s.activities.total,
   };
-  const totalCount =
-    totals.expenses + totals.payments + totals.transfers + totals.audit;
-  const last24h = useMemo(() => {
-    // eslint-disable-next-line react-hooks/purity
-    const now = Date.now();
-    return s.activities.items.filter((a) => {
-      if (!a?.created_at) return false;
-      return now - new Date(a.created_at).getTime() < 24 * 3600 * 1000;
-    }).length;
-  }, [s.activities.items]);
 
-  const isLoading = isSliceLoading(filter, s);
-
-  if (isLoading) {
+  if (isSliceLoading(filter, s)) {
     return (
       <div className="flex items-center justify-center py-10">
         <Loader2 className="h-6 w-6 animate-spin text-primary" />
@@ -103,29 +88,12 @@ export function ActivityTab({ s, initialFilter = "all" }: Props) {
     );
   }
 
-  // "All" view: chronological summary across the four streams. Kept lightweight
-  // — numbers per slice, then a single tap drops into the dedicated view below.
-  if (filter === "all") {
-    return (
-      <ActivityAllView
-        t={t}
-        intlLocale={s.intlLocale}
-        filters={filters}
-        counts={totals}
-        totalCount={totalCount}
-        last24h={last24h}
-        active={filter}
-        onChange={setFilter}
-        recent={s.activities.items.slice(0, 6)}
-      />
-    );
-  }
-
   return (
     <ActivitySelectedView
       filters={filters}
       active={filter}
-      onChange={setFilter}
+      onChange={onFilterChange}
+      counts={counts}
       s={s}
     />
   );

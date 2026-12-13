@@ -14,6 +14,7 @@ from courtpay.schemas.transfer import (
 )
 from courtpay.services.transfers.service import TransferService
 from courtpay.shared.dependencies import get_tenant_member, get_admin_member
+from courtpay.shared.query import split_statuses
 from courtpay.schemas.pagination import PaginationParams, PaginatedResponse
 
 router = APIRouter(prefix="/api/transfers", tags=["transfers"])
@@ -61,18 +62,21 @@ async def list_transfers(
     params: Annotated[PaginationParams, Depends()],
     db: AsyncSession = Depends(get_db, scope="function"),
     status: str | None = None,
+    exclude_status: str | None = None,
     search: str | None = None,
 ):
     """List transfers for a tenant, filtered for non-admins."""
     service = TransferService(db)
 
     # If member is admin/owner, show all. If guest/member, show only their own.
+    excluded = split_statuses(exclude_status)
     if is_staff(current_member.role):
         items, total = await service.list(
             tenant_id,
             page=params.page,
             page_size=params.page_size,
             status=status,
+            exclude_status=excluded,
             search=search,
         )
     else:
@@ -83,6 +87,7 @@ async def list_transfers(
             page=params.page,
             page_size=params.page_size,
             status=status,
+            exclude_status=excluded,
             search=search,
         )
 

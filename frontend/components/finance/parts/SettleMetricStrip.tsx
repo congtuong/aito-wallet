@@ -42,22 +42,20 @@ const MetricChip = memo(function MetricChip({
 
 interface SettleMetricStripProps {
   t: Translate;
-  remainingDebt: number | undefined;
-  credit: number | undefined;
-  progressingCount: number | undefined;
-  partiallyPaidCount: number | undefined;
+  /** Net owed, from the member-scoped simplified debt graph. */
+  remainingDebt: number;
+  /** Net receivable, from the member-scoped simplified debt graph. */
+  credit: number;
+  /** The caller's own open participant batches. */
+  openBatches: number;
 }
 
 export function SettleMetricStrip({
   t,
   remainingDebt,
   credit,
-  progressingCount,
-  partiallyPaidCount,
+  openBatches,
 }: SettleMetricStripProps) {
-  const awaitingVerification =
-    (progressingCount || 0) + (partiallyPaidCount || 0);
-
   return (
     <div className="animate-summary grid grid-cols-3 gap-3 text-center">
       <MetricChip
@@ -73,8 +71,8 @@ export function SettleMetricStrip({
         icon={<ArrowDownLeft className="h-3.5 w-3.5" />}
       />
       <MetricChip
-        label={t("debts.summary.awaitingVerification")}
-        value={String(awaitingVerification)}
+        label={t("finance.summary.activeSettlements")}
+        value={String(openBatches)}
         tone="amber"
         icon={<Hourglass className="h-3.5 w-3.5" />}
       />

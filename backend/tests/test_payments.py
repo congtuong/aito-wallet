@@ -948,6 +948,42 @@ class TestPaymentService:
         assert len(completed_payments) == 1
         assert completed_payments[0].id == verified.id
 
+    async def test_list_payments_excludes_hidden_statuses(
+        self,
+        db_session,
+        tenant,
+        member,
+        admin_member,
+    ):
+        """The count must describe visible rows, not the hidden ones.
+
+        The finance page previously dropped cancelled/rejected rows after
+        pagination, so `total` promised pages that held nothing visible.
+        """
+        from courtpay.services.transfers.service import TransferService
+
+        service = PaymentService(db_session, SePayParser())
+        transfers = TransferService(db_session)
+        for status in ("completed", "cancelled", "pending"):
+            await transfers.create(
+                tenant_id=tenant.id,
+                cash_out_id=None,
+                from_id=None,
+                to_id=member.id,
+                amount=10_000,
+                description=f"{status} top-up",
+                status=status,
+                created_by=member.id,
+            )
+        pending = (await service.list_payments(tenant.id, status="pending"))[0][0]
+        await service.reject(tenant.id, pending.id, admin_member.id)
+
+        payments, total = await service.list_payments(
+            tenant.id, exclude_status=["cancelled", "rejected"]
+        )
+        assert total == 1
+        assert [p.status for p in payments] == ["completed"]
+
 
 # Fixtures
 @pytest_asyncio.fixture

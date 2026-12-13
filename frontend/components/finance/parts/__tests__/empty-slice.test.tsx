@@ -7,9 +7,10 @@ import {
   type FinanceTabState,
 } from "@/components/finance/FinanceTabViews";
 
-function emptySlice(totalPages: number, page = 2) {
+function emptySlice(totalPages: number, page = 1) {
   return {
     items: [],
+    total: 0,
     loading: false,
     page,
     pageSize: 5,
@@ -24,7 +25,7 @@ function makeState(overrides: Partial<FinanceTabState>): FinanceTabState {
     tenantId: "tenant-1",
     intlLocale: "en-US",
     currentMember: null,
-    isProcessing: null,
+    isProcessing: () => false,
     members: [],
     expenses: emptySlice(0),
     payments: emptySlice(0),
@@ -45,31 +46,25 @@ function makeState(overrides: Partial<FinanceTabState>): FinanceTabState {
       canApprove: () => false,
     },
     ...overrides,
-  };
+  } as unknown as FinanceTabState;
 }
 
-describe("filtered finance slices", () => {
-  test("payments keep the pager when a page holds only hidden rows", () => {
-    // Cancelled/rejected rows are filtered after server pagination; page 2
-    // can be empty while pages 1 and 3 still hold visible payments.
-    render(<PaymentsView s={makeState({ payments: emptySlice(3) })} />);
-
-    expect(
-      screen.getByText("finance.activity.emptyFiltered.title"),
-    ).toBeInTheDocument();
-    expect(screen.getByLabelText("Previous page")).toBeInTheDocument();
-  });
-
-  test("transfers keep the pager when a page holds only hidden rows", () => {
-    render(<TransfersView s={makeState({ transfers: emptySlice(3) })} />);
-
-    expect(screen.getByLabelText("Next page")).toBeInTheDocument();
-  });
-
-  test("a truly empty list still shows the plain empty state", () => {
+describe("empty finance slices", () => {
+  test("payments show the plain empty state without a pager", () => {
     render(<PaymentsView s={makeState({ payments: emptySlice(0) })} />);
 
-    expect(screen.getByText("finance.payments.empty.title")).toBeInTheDocument();
+    expect(
+      screen.getByText("finance.payments.empty.title"),
+    ).toBeInTheDocument();
     expect(screen.queryByLabelText("Previous page")).toBeNull();
+  });
+
+  test("transfers show the plain empty state without a pager", () => {
+    render(<TransfersView s={makeState({ transfers: emptySlice(0) })} />);
+
+    expect(
+      screen.getByText("finance.transfers.empty.title"),
+    ).toBeInTheDocument();
+    expect(screen.queryByLabelText("Next page")).toBeNull();
   });
 });

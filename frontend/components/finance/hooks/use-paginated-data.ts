@@ -10,6 +10,8 @@ interface UsePaginatedDataOptions<T> {
 
 interface UsePaginatedDataReturn<T> {
   items: T[];
+  /** Server count of every row matching the query, not just this page. */
+  total: number;
   totalPages: number;
   loading: boolean;
   /** Last fetch failure. The previous page stays rendered while this is set. */
@@ -27,6 +29,7 @@ export function usePaginatedData<T>({
   deps = [],
 }: UsePaginatedDataOptions<T>): UsePaginatedDataReturn<T> {
   const [items, setItems] = useState<T[]>([]);
+  const [total, setTotal] = useState(0);
   const [totalPages, setTotalPages] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -45,7 +48,6 @@ export function usePaginatedData<T>({
     // Flip loading synchronously inside the effect — the previous version did
     // this during render, which React 19 concurrent rendering may drop,
     // leaving the list looking "done" while a refetch is actually in flight.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     setLoading(true);
 
     fetcherRef
@@ -53,6 +55,7 @@ export function usePaginatedData<T>({
       .then((res) => {
         if (!cancelled) {
           setItems(res.items);
+          setTotal(res.total);
           setTotalPages(res.pages);
           setError(null);
         }
@@ -94,6 +97,7 @@ export function usePaginatedData<T>({
 
   return {
     items,
+    total,
     totalPages,
     loading,
     error,

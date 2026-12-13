@@ -1,11 +1,12 @@
 "use client";
 
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { usePaginatedData } from "@/components/finance/hooks/use-paginated-data";
 import { useLocale } from "@/components/members/context/locale-context";
 import { toIntlLocale } from "@/lib/i18n";
 import { recurringApi } from "@/lib/api";
+import { useDataRefresh } from "@/lib/hooks/use-data-refresh";
 import { RecurringCreateDialog } from "./parts/RecurringCreateDialog";
 import { RecurringDeleteDialog } from "./parts/RecurringDeleteDialog";
 import { RecurringEditDialog } from "./parts/RecurringEditDialog";
@@ -42,11 +43,27 @@ export function RecurringTab({ tenantId }: RecurringTabProps) {
     deps: [tenantId],
   });
 
-  const summary = useMemo(() => {
-    const active = recurring.items.filter((r) => r.is_active).length;
-    const paused = recurring.items.length - active;
-    return { active, paused, total: recurring.items.length };
-  }, [recurring.items]);
+  // The list is paginated, so its rows cannot answer "how many recurring
+  // entries are active". Two one-row queries return the server totals over the
+  // whole table (the list endpoint supports `is_active`).
+  const [counts, setCounts] = useState({ total: 0, active: 0 });
+  const refreshCounts = useCallback(() => {
+    Promise.all([
+      recurringApi.list(tenantId, 1, 1),
+      recurringApi.list(tenantId, 1, 1, { is_active: true }),
+    ])
+      .then(([all, active]) =>
+        setCounts({ total: all.total, active: active.total }),
+      )
+      .catch(() => {});
+  }, [tenantId]);
+
+  useEffect(() => {
+    refreshCounts();
+  }, [refreshCounts]);
+  useDataRefresh(refreshCounts);
+
+  const pausedCount = Math.max(0, counts.total - counts.active);
 
   const handleCreate = async (data: RecurringCashOutCreate | RecurringCashOutUpdate) => {
     try {
@@ -54,6 +71,7 @@ export function RecurringTab({ tenantId }: RecurringTabProps) {
       toast.success(t("recurring.toast.createSuccess"));
       setIsCreateOpen(false);
       recurring.refresh();
+      refreshCounts();
     } catch (error) {
       toast.error(t("recurring.toast.createFailed"));
       console.error(error);
@@ -67,6 +85,7 @@ export function RecurringTab({ tenantId }: RecurringTabProps) {
       toast.success(t("recurring.edit.updateSuccess"));
       setEditing(null);
       recurring.refresh();
+      refreshCounts();
     } catch (error) {
       toast.error(t("recurring.toast.createFailed"));
       console.error(error);
@@ -85,6 +104,7 @@ export function RecurringTab({ tenantId }: RecurringTabProps) {
           : t("recurring.toast.paused"),
       );
       recurring.refresh();
+      refreshCounts();
     } catch (error) {
       toast.error(t("recurring.toast.toggleFailed"));
       console.error(error);
@@ -103,6 +123,7 @@ export function RecurringTab({ tenantId }: RecurringTabProps) {
       await recurringApi.delete(tenantId, id);
       toast.success(t("recurring.toast.deleteSuccess"));
       recurring.refresh();
+      refreshCounts();
     } catch (error) {
       toast.error(t("recurring.toast.deleteFailed"));
       console.error(error);
@@ -119,9 +140,9 @@ export function RecurringTab({ tenantId }: RecurringTabProps) {
 
       <RecurringTabSummary
         t={t}
-        total={summary.total}
-        active={summary.active}
-        paused={summary.paused}
+        total={counts.total}
+        active={counts.active}
+        paused={pausedCount}
       />
 
       <RecurringTabList

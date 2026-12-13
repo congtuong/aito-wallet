@@ -20,6 +20,7 @@ from courtpay.services.payments.bankqr import transfer_content as _transfer_cont
 from courtpay.services.payments.sepay import SePayParser
 from courtpay.services.payments.service import PaymentService
 from courtpay.shared.dependencies import get_admin_member, get_tenant_member
+from courtpay.shared.query import split_statuses as _split_statuses
 from courtpay.shared.roles import is_staff
 from courtpay.tasks.queue import ArqQueue
 
@@ -68,6 +69,7 @@ async def list_payments(
     params: Annotated[PaginationParams, Depends()],
     source: str | None = None,
     status: str | None = None,
+    exclude_status: str | None = None,
     member_id: uuid.UUID | None = None,
 ):
     # A member's deposits are theirs: non-admins are scoped to their own row,
@@ -80,6 +82,10 @@ async def list_payments(
         page_size=params.page_size,
         source=source,
         status=status,
+        # Hiding cancelled/rejected rows in the client left the page count
+        # describing rows the user cannot see, so the pager walked into empty
+        # pages. Excluding them in the query keeps `total` exact.
+        exclude_status=_split_statuses(exclude_status),
         member_id=scoped_member_id,
     )
     return PaginatedResponse.create(

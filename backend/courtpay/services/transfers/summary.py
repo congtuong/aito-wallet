@@ -159,6 +159,7 @@ class TransferSummaryMixin:
         status: str | None = None,
         search: str | None = None,
         member_id: uuid.UUID | None = None,
+        exclude_status: list[str] | None = None,
     ) -> tuple[list[Transfer], int]:
         """
         List transfers for a tenant.
@@ -182,6 +183,8 @@ class TransferSummaryMixin:
             )
         if status:
             stmt = stmt.where(Transfer.status == status)
+        if exclude_status:
+            stmt = stmt.where(Transfer.status.not_in(exclude_status))
         if search:
             Sender = aliased(TenantMember)
             Receiver = aliased(TenantMember)
@@ -212,6 +215,7 @@ class TransferSummaryMixin:
         page_size: int = 20,
         status: str | None = None,
         search: str | None = None,
+        exclude_status: list[str] | None = None,
     ) -> tuple[list[Transfer], int]:
         """List transfers where the member is either sender or receiver."""
         return await self.list(
@@ -221,6 +225,7 @@ class TransferSummaryMixin:
             status=status,
             search=search,
             member_id=member_id,
+            exclude_status=exclude_status,
         )
 
     async def list_member_history(

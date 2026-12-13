@@ -7,7 +7,7 @@ using repository protocol for data access.
 import uuid
 from datetime import datetime
 
-from sqlalchemy import select, func
+from sqlalchemy import select, func, literal_column
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from courtpay.models.cash_out import CashOut
@@ -20,6 +20,23 @@ from courtpay.schemas.report import (
     MonthlyBreakdown,
 )
 from courtpay.services.reporting.debt import simplify_debts
+
+
+# PostgreSQL resolves two parameter placeholders as different expressions, so
+# `date_trunc($1, created_at)` in SELECT and `date_trunc($2, created_at)` in
+# GROUP BY fails with "column must appear in the GROUP BY clause". Inline the
+# unit so both clauses use the same literal expression.
+_MONTH_UNIT = literal_column("'month'")
+
+
+def monthly_total_statement(model, amount_column, *criteria):
+    """One row per month with the summed *amount_column*."""
+    month = func.date_trunc(_MONTH_UNIT, model.created_at)
+    return (
+        select(month.label("month"), func.sum(amount_column).label("total_amount"))
+        .where(*criteria)
+        .group_by(month)
+    )
 
 
 def to_date(val):
@@ -149,50 +166,35 @@ class ReportingService:
 
     async def _monthly_payments(self, tenant_id: uuid.UUID) -> dict:
         """Monthly totals of topup payments."""
-        stmt_payments = (
-            select(
-                func.date_trunc("month", Transfer.created_at).label("month"),
-                func.sum(Transfer.amount).label("total_amount"),
-            )
-            .where(
-                Transfer.tenant_id == tenant_id,
-                Transfer.from_member_id.is_(None),
-                Transfer.status == "completed",
-            )
-            .group_by(func.date_trunc("month", Transfer.created_at))
+        stmt_payments = monthly_total_statement(
+            Transfer,
+            Transfer.amount,
+            Transfer.tenant_id == tenant_id,
+            Transfer.from_member_id.is_(None),
+            Transfer.status == "completed",
         )
         result_payments = await self.db.execute(stmt_payments)
         return {to_date(row.month): row.total_amount for row in result_payments}
 
     async def _monthly_cash_outs(self, tenant_id: uuid.UUID) -> dict:
         """Monthly totals of closed cash outs."""
-        stmt_cash_outs = (
-            select(
-                func.date_trunc("month", CashOut.created_at).label("month"),
-                func.sum(CashOut.total_amount).label("total_amount"),
-            )
-            .where(
-                CashOut.tenant_id == tenant_id,
-                CashOut.status == "closed",
-            )
-            .group_by(func.date_trunc("month", CashOut.created_at))
+        stmt_cash_outs = monthly_total_statement(
+            CashOut,
+            CashOut.total_amount,
+            CashOut.tenant_id == tenant_id,
+            CashOut.status == "closed",
         )
         result_cash_outs = await self.db.execute(stmt_cash_outs)
         return {to_date(row.month): row.total_amount for row in result_cash_outs}
 
     async def _monthly_transfers(self, tenant_id: uuid.UUID) -> dict:
         """Monthly totals of member-to-member transfers."""
-        stmt_transfers = (
-            select(
-                func.date_trunc("month", Transfer.created_at).label("month"),
-                func.sum(Transfer.amount).label("total_amount"),
-            )
-            .where(
-                Transfer.tenant_id == tenant_id,
-                Transfer.from_member_id.is_not(None),
-                Transfer.status == "completed",
-            )
-            .group_by(func.date_trunc("month", Transfer.created_at))
+        stmt_transfers = monthly_total_statement(
+            Transfer,
+            Transfer.amount,
+            Transfer.tenant_id == tenant_id,
+            Transfer.from_member_id.is_not(None),
+            Transfer.status == "completed",
         )
         result_transfers = await self.db.execute(stmt_transfers)
         return {to_date(row.month): row.total_amount for row in result_transfers}

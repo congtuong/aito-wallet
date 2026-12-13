@@ -13,8 +13,9 @@ import { ActivityTab } from "@/components/finance/ActivityTab";
 import { CashOutDetailPanel } from "@/components/cash-out/CashOutDetailPanel";
 import { RecurringTab } from "@/components/finance/RecurringTab";
 import { SettleTab } from "@/components/finance/SettleTab";
-import { FinanceSummary } from "@/components/finance/FinanceSummary";
+import { FinanceSnapshot } from "@/components/finance/FinanceSnapshot";
 import { FinanceTabs } from "@/components/finance/FinanceTabs";
+import type { ActivityFilter } from "@/components/finance/parts/ActivityFilterBar";
 import { PageHero } from "@/components/layouts/PageHero";
 import { HandCoins, Plus, Loader2 } from "lucide-react";
 import {
@@ -33,6 +34,7 @@ import { useQuickAction } from "@/components/parts/context/quick-action-context"
 import { Dialog, DialogContent } from "@/components/finance/ui/dialog";
 import { SimpleTransferQrModal } from "@/components/transactions/SimpleTransferQrModal";
 import { usePaginatedData } from "@/components/finance/hooks/use-paginated-data";
+import { useDataRefresh } from "@/lib/hooks/use-data-refresh";
 import {
   useFinanceActions,
   getActionBadgeVariant,
@@ -46,7 +48,6 @@ import { D, E } from "@/lib/motion/tokens";
 
 const FINANCE_TABS = ["activity", "recurring", "settle"] as const;
 const ACTIVITY_FILTERS = [
-  "all",
   "expenses",
   "payments",
   "transfers",
@@ -96,8 +97,12 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
   const searchParams = useSearchParams();
   const initialTab = normalizeFinanceTab(searchParams.get("tab"));
   const cashOutIdParam = searchParams.get("cashOut");
+  const initialFilter =
+    normalizeActivityFilter(searchParams.get("filter")) ?? "expenses";
 
   const [activeTab, setActiveTab] = useState(initialTab);
+  const [activityFilter, setActivityFilter] =
+    useState<ActivityFilter>(initialFilter);
   const [cashOutId, setCashOutId] = useState<string | null>(cashOutIdParam);
 
   const [selectedTransferId, setSelectedTransferId] = useState<string | null>(
@@ -105,14 +110,21 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
   );
   const [isQrModalOpen, setIsQrModalOpen] = useState(false);
 
-  const members = usePaginatedData<MemberResponse>({
-    fetcher: useCallback(
-      (page, pageSize) => memberApi.list(tenantId, page, pageSize),
-      [tenantId],
-    ),
-    pageSize: 100,
-    deps: [tenantId],
-  });
+  // Names are looked up across the whole roster, not the first page: a member
+  // past the page boundary must not render as "Unknown member".
+  const [members, setMembers] = useState<MemberResponse[]>([]);
+  const [membersLoading, setMembersLoading] = useState(true);
+  const refreshMembers = useCallback(() => {
+    memberApi
+      .listAll(tenantId)
+      .then(setMembers)
+      .catch(() => {})
+      .finally(() => setMembersLoading(false));
+  }, [tenantId]);
+  useEffect(() => {
+    refreshMembers();
+  }, [refreshMembers]);
+  useDataRefresh(refreshMembers);
 
   const expenses = usePaginatedData<CashOutResponse>({
     fetcher: useCallback(
@@ -125,18 +137,14 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
 
   const payments = usePaginatedData<PaymentResponse>({
     fetcher: useCallback(
-      async (page, pageSize) => {
-        const res = await paymentApi.list(tenantId, {
+      // Cancelled/rejected rows are excluded by the query, so `total` and the
+      // pager describe only the rows the page actually shows.
+      (page, pageSize) =>
+        paymentApi.list(tenantId, {
           page,
           page_size: pageSize,
-        });
-        return {
-          ...res,
-          items: res.items.filter(
-            (p) => p.status !== "cancelled" && p.status !== "rejected",
-          ),
-        };
-      },
+          exclude_status: "cancelled,rejected",
+        }),
       [tenantId],
     ),
     deps: [tenantId],
@@ -144,15 +152,15 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
 
   const transfers = usePaginatedData<TransferResponse>({
     fetcher: useCallback(
-      async (page, pageSize) => {
-        const res = await transferApi.list(tenantId, page, pageSize);
-        return {
-          ...res,
-          items: res.items.filter(
-            (t) => t.status !== "cancelled" && t.status !== "rejected",
-          ),
-        };
-      },
+      (page, pageSize) =>
+        transferApi.list(
+          tenantId,
+          page,
+          pageSize,
+          undefined,
+          undefined,
+          "cancelled,rejected",
+        ),
       [tenantId],
     ),
     deps: [tenantId],
@@ -183,7 +191,18 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
     }
   }, [searchParams, activeTab]);
 
-  const isInitialLoad = members.loading && members.items.length === 0;
+  useEffect(() => {
+    // `?filter=` drives the activity slice, so chart tiles and debt links can
+    // land on the exact list they describe.
+    const filter =
+      normalizeActivityFilter(searchParams.get("filter")) ?? "expenses";
+    if (filter !== activityFilter) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setActivityFilter(filter);
+    }
+  }, [searchParams, activityFilter]);
+
+  const isInitialLoad = membersLoading && members.length === 0;
 
   useEffect(() => {
     if (isInitialLoad || hasAnimated.current) return;
@@ -212,6 +231,16 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
     setActiveTab(tab);
     const params = new URLSearchParams(searchParams);
     params.set("tab", tab);
+    router.replace(`?${params.toString()}`, { scroll: false });
+  };
+
+  // Chart tiles and debt links open the activity slice they describe.
+  const onActivityFilterChange = (filter: ActivityFilter) => {
+    setActiveTab("activity");
+    setActivityFilter(filter);
+    const params = new URLSearchParams(searchParams);
+    params.set("tab", "activity");
+    params.set("filter", filter);
     router.replace(`?${params.toString()}`, { scroll: false });
   };
 
@@ -256,9 +285,10 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
     intlLocale,
     currentMember,
     isProcessing,
-    members: members.items,
+    members,
     expenses: {
       items: expenses.items,
+      total: expenses.total,
       loading: expenses.loading,
       page: expenses.page,
       pageSize: expenses.pageSize,
@@ -268,6 +298,7 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
     },
     payments: {
       items: payments.items,
+      total: payments.total,
       loading: payments.loading,
       page: payments.page,
       pageSize: payments.pageSize,
@@ -277,6 +308,7 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
     },
     transfers: {
       items: transfers.items,
+      total: transfers.total,
       loading: transfers.loading,
       page: transfers.page,
       pageSize: transfers.pageSize,
@@ -286,6 +318,7 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
     },
     activities: {
       items: activities.items,
+      total: activities.total,
       loading: activities.loading,
       page: activities.page,
       pageSize: activities.pageSize,
@@ -371,10 +404,12 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
         />
       </div>
 
-      {/* KPI Summary */}
-      <FinanceSummary
+      {/* One card for "my money" and "group money", then one chart */}
+      <FinanceSnapshot
         tenantId={tenantId}
         currentMemberId={currentMember?.id ?? null}
+        onOpenSettle={() => onTabChange("settle")}
+        onOpenExpenses={() => onActivityFilterChange("expenses")}
       />
 
       {/* Records surface */}
@@ -385,7 +420,7 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
         <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div>
             <h2 className="text-base font-semibold tracking-tight">
-              {t("finance.overview.title")}
+              {t("finance.snapshot.recordsTitle")}
             </h2>
             <p className="mt-0.5 text-xs text-muted-foreground">
               {t("finance.overview.subtitle")}
@@ -406,9 +441,8 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
           <TabTransition tabKey="activity" direction="forward">
             <ActivityTab
               s={tabState}
-              initialFilter={normalizeActivityFilter(
-                searchParams.get("filter"),
-              )}
+              filter={activityFilter}
+              onFilterChange={onActivityFilterChange}
             />
           </TabTransition>
         )}
@@ -438,7 +472,7 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
                   ?.amount || 0
               }
               receiverName={
-                members.items.find(
+                members.find(
                   (m) =>
                     m.id ===
                     transfers.items.find((t) => t.id === selectedTransferId)

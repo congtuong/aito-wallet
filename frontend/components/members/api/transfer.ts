@@ -6,10 +6,11 @@ import type { PaginatedData } from '@/lib/api/http'
 
 // --- Transfers ---
 export const transferApi = {
-  list(tenantId: string, page: number = 1, page_size: number = 20, status?: string, search?: string): Promise<PaginatedData<TransferResponse>> {
+  list(tenantId: string, page: number = 1, page_size: number = 20, status?: string, search?: string, excludeStatus?: string): Promise<PaginatedData<TransferResponse>> {
     const params = new URLSearchParams({ page: String(page), page_size: String(page_size) })
     if (status) params.set("status", status)
     if (search) params.set("search", search)
+    if (excludeStatus) params.set("exclude_status", excludeStatus)
     return request(`/api/transfers/${tenantId}?${params}`)
   },
 

@@ -51,6 +51,7 @@ class PaymentService(
         page_size: int = 20,
         source: str | None = None,
         status: str | None = None,
+        exclude_status: list[str] | None = None,
         member_id: uuid.UUID | None = None,
     ) -> tuple[list[Transfer], int]:
         stmt = select(Transfer).where(
@@ -61,6 +62,8 @@ class PaymentService(
             stmt = stmt.where(Transfer.source == source)
         if status:
             stmt = stmt.where(Transfer.status == status)
+        if exclude_status:
+            stmt = stmt.where(Transfer.status.not_in(exclude_status))
         if member_id:
             stmt = stmt.where(Transfer.to_member_id == member_id)
 

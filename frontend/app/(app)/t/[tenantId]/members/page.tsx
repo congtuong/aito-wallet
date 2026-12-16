@@ -1,9 +1,16 @@
 "use client";
 
-import { use, useEffect, useRef, useState, useCallback, useMemo } from "react";
-import Link from "next/link";
+import {
+  use,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useCallback,
+  useMemo,
+} from "react";
 import gsap from "gsap";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { Loader2, Plus, Search, Users as UsersIcon } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/members/ui/button";
@@ -43,6 +50,7 @@ import type {
 } from "@/components/members/types/member";
 import type { DebtPair } from "@/components/members/types/settlement";
 import { whenMotionAllowed } from "@/components/motion/when-motion-allowed";
+import { replaceQuery } from "@/lib/helpers/shallow-url";
 import { D, E, STAGGER } from "@/lib/motion/tokens";
 
 type View = "list" | "balances";
@@ -52,12 +60,22 @@ export default function MembersPage({
 }: {
   params: Promise<{ tenantId: string }>;
 }) {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const { tenantId } = use(params);
   const { t } = useLocale();
 
   const [view, setView] = useState<View>("list");
+  // Mount a view on first visit, then keep it behind <Activity> so switching
+  // list <-> balances preserves DOM, scroll, and table state instead of
+  // remounting and replaying the entrance animation.
+  const [visitedViews, setVisitedViews] = useState<ReadonlySet<View>>(
+    () => new Set(["list"]),
+  );
+  if (!visitedViews.has(view)) {
+    const next = new Set(visitedViews);
+    next.add(view);
+    setVisitedViews(next);
+  }
   const [searchQuery, setSearchQuery] = useState("");
   // Phase 08 server-side search: a debounced mirror of ``searchQuery`` that
   // is what we actually send to the API. Keeps typing snappy and avoids one
@@ -87,23 +105,20 @@ export default function MembersPage({
   // Deep-link: /members?edit={id} opens slide-over on mount.
   useEffect(() => {
     const editParam = searchParams?.get("edit");
+    const newParam = searchParams?.get("new");
     if (editParam) {
       setEditingId(editParam);
-      const next = new URLSearchParams(searchParams.toString());
-      next.delete("edit");
-      const qs = next.toString();
-      router.replace(qs ? `?${qs}` : window.location.pathname, {
-        scroll: false,
-      });
     }
-    const newParam = searchParams?.get("new");
     if (newParam === "1") {
       setCreating(true);
-      const next = new URLSearchParams(searchParams.toString());
-      next.delete("new");
-      const qs = next.toString();
-      router.replace(qs ? `?${qs}` : window.location.pathname, {
-        scroll: false,
+    }
+    if (editParam || newParam === "1") {
+      // Clean the one-shot deep-link param without asking Next for a new RSC
+      // payload: a router.replace here reloaded the page while the slide-over
+      // was already opening.
+      replaceQuery((params) => {
+        if (editParam) params.delete("edit");
+        if (newParam === "1") params.delete("new");
       });
     }
     const filterParam = searchParams?.get("filter");
@@ -114,7 +129,7 @@ export default function MembersPage({
     ) {
       setFilter(filterParam);
     }
-  }, [searchParams, router]);
+  }, [searchParams]);
 
   // Phase 08: debounce the search input. 300ms matches the plan; the spec
   // requires <300ms server latency on 5k members so we only need to debounce
@@ -224,11 +239,12 @@ export default function MembersPage({
   };
 
   const containerRef = useRef<HTMLDivElement>(null);
-  const hasAnimated = useRef(false);
-  useEffect(() => {
-    if (members.loading || hasAnimated.current) return;
+  // Animate the page chrome once on mount. Waiting for the member request
+  // meant the header was already visible during loading, then got snapped
+  // back to opacity 0 when the rows landed — a visible flash/reload. The
+  // list rows animate themselves via CSS when they mount.
+  useLayoutEffect(() => {
     if (!containerRef.current) return;
-    hasAnimated.current = true;
     return whenMotionAllowed(() => {
       const ctx = gsap.context(() => {
         gsap.from(".animate-header", {
@@ -248,9 +264,8 @@ export default function MembersPage({
       }, containerRef);
       return () => ctx.revert();
     });
-  }, [members.loading]);
+  }, []);
 
-  const direction = view === "balances" ? "forward" : "back";
   const isAdmin =
     currentMember?.role === "admin" || currentMember?.role === "owner";
 
@@ -318,12 +333,14 @@ export default function MembersPage({
                 className="h-9 rounded-lg px-3 text-xs"
               />
 
-              <Link href={`/t/${tenantId}/members/new`}>
-                <Button className="h-9 rounded-lg px-3 text-xs">
-                  <Plus className="mr-1.5 h-3.5 w-3.5" />
-                  {t("members.addMember")}
-                </Button>
-              </Link>
+              <Button
+                type="button"
+                className="h-9 rounded-lg px-3 text-xs"
+                onClick={() => setCreating(true)}
+              >
+                <Plus className="mr-1.5 h-3.5 w-3.5" />
+                {t("members.addMember")}
+              </Button>
             </div>
           }
         />
@@ -346,8 +363,8 @@ export default function MembersPage({
 
         {/* View switcher */}
         <div className="animate-section">
-          <TabTransition tabKey={view} direction={direction}>
-            {view === "list" ? (
+          {visitedViews.has("list") && (
+            <TabTransition tabKey="list" active={view === "list"}>
               <MembersListView
                 members={filteredMembers}
                 loading={members.loading}
@@ -358,6 +375,7 @@ export default function MembersPage({
                   setFilter("all");
                   setSearchQuery("");
                 }}
+                onCreate={() => setCreating(true)}
                 onMemberClick={handleMemberClick}
                 onEdit={setEditingId}
                 onSettle={openSettleModal}
@@ -368,13 +386,16 @@ export default function MembersPage({
                   void openMerge(id);
                 }}
               />
-            ) : (
+            </TabTransition>
+          )}
+          {visitedViews.has("balances") && (
+            <TabTransition tabKey="balances" active={view === "balances"}>
               <MembersBalancesView
                 members={filteredMembers}
                 onSettlePair={(fromId) => openSettleModal(fromId)}
               />
-            )}
-          </TabTransition>
+            </TabTransition>
+          )}
         </div>
 
         {view === "list" && members.totalPages > 1 && (

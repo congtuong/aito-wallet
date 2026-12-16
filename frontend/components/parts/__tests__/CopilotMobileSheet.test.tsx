@@ -1,6 +1,11 @@
 import { describe, expect, it, jest } from "bun:test";
 
+import type { ReactNode } from "react";
 import { render, screen } from "@testing-library/react";
+
+jest.mock("@/components/CopilotKitBoundary", () => ({
+  CopilotKitBoundary: ({ children }: { children: ReactNode }) => children,
+}));
 
 jest.mock("../../CopilotPanelBody", () => ({
   __esModule: true,

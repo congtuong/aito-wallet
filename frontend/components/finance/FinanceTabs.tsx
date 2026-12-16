@@ -17,7 +17,7 @@ interface Props {
 }
 
 // Tab pill switcher. Stays presentational; navigation + state live in the
-// parent page (URL-sync via router.replace).
+// parent page (URL-sync via shallow history.replaceState).
 //
 // Duo gesture: one glass pill moves between the tabs (GSAP transform) instead
 // of each tab painting its own background. Width is set once per switch — a
@@ -26,6 +26,10 @@ export function FinanceTabs({ activeTab, tabs, onTabChange }: Props) {
   const reduced = usePrefersReducedMotion();
   const pillRef = useRef<HTMLDivElement>(null);
   const buttonsRef = useRef<Record<string, HTMLButtonElement | null>>({});
+  // Callers often pass an inline `tabs` array, so depend on its contents
+  // instead of its identity. Depending on the array itself re-ran the GSAP
+  // pill animation on every parent render (data updates, dialogs, RSC sync).
+  const tabsKey = tabs.map((tab) => `${tab.value}:${tab.label}`).join("|");
 
   useEffect(() => {
     const pill = pillRef.current;
@@ -61,7 +65,7 @@ export function FinanceTabs({ activeTab, tabs, onTabChange }: Props) {
       window.removeEventListener("resize", place);
       observer?.disconnect();
     };
-  }, [activeTab, reduced, tabs]);
+  }, [activeTab, reduced, tabsKey]);
 
   return (
     <div>

@@ -346,12 +346,11 @@
  */
 
 .duo-glass {
-  background:
-    linear-gradient(
-      180deg,
-      color-mix(in oklab, var(--card) 96%, white 4%),
-      color-mix(in oklab, var(--card) 88%, transparent)
-    );
+  background: linear-gradient(
+    180deg,
+    color-mix(in oklab, var(--card) 96%, white 4%),
+    color-mix(in oklab, var(--card) 88%, transparent)
+  );
   border: 1px solid color-mix(in oklab, var(--border) 82%, transparent);
   box-shadow:
     inset 0 1px 0 0 color-mix(in oklab, white 55%, transparent),
@@ -363,12 +362,11 @@
 
 /* Floating bars (mobile header, tab tracks) want a touch more presence. */
 .duo-glass-strong {
-  background:
-    linear-gradient(
-      180deg,
-      color-mix(in oklab, var(--card) 98%, white 2%),
-      color-mix(in oklab, var(--card) 84%, transparent)
-    );
+  background: linear-gradient(
+    180deg,
+    color-mix(in oklab, var(--card) 98%, white 2%),
+    color-mix(in oklab, var(--card) 84%, transparent)
+  );
   border: 1px solid color-mix(in oklab, var(--border) 88%, transparent);
   box-shadow:
     inset 0 1px 0 0 color-mix(in oklab, white 65%, transparent),
@@ -380,12 +378,11 @@
 /* The floating navigation rail — the "outer display" edge. */
 .duo-rail {
   border-radius: var(--duo-radius);
-  background:
-    linear-gradient(
-      180deg,
-      color-mix(in oklab, var(--card) 96%, white 4%),
-      color-mix(in oklab, var(--card) 84%, transparent)
-    );
+  background: linear-gradient(
+    180deg,
+    color-mix(in oklab, var(--card) 96%, white 4%),
+    color-mix(in oklab, var(--card) 84%, transparent)
+  );
   border: 1px solid color-mix(in oklab, var(--border) 75%, transparent);
   box-shadow:
     inset 0 1px 0 0 color-mix(in oklab, white 55%, transparent),
@@ -394,15 +391,17 @@
   backdrop-filter: blur(var(--duo-blur)) saturate(180%);
 }
 
-/* The content canvas — the "inner display". Inset, quieter than the rail. */
+/* The content canvas — the "inner display". Inset, quieter than the rail.
+ * No backdrop-filter here: this is the full-size scroll container, so blurring
+ * its backdrop repaints the whole viewport on every scroll/animation frame.
+ * The background is already a static luminous gradient; a near-opaque surface
+ * reads the same and stays cheap. */
 .duo-canvas {
   border-radius: var(--duo-radius);
-  background: color-mix(in oklab, var(--background) 64%, transparent);
+  background: color-mix(in oklab, var(--background) 92%, transparent);
   box-shadow:
     inset 0 0 0 1px color-mix(in oklab, var(--border) 48%, transparent),
     0 40px 90px -60px color-mix(in oklab, var(--foreground) 45%, transparent);
-  -webkit-backdrop-filter: blur(16px) saturate(130%);
-  backdrop-filter: blur(16px) saturate(130%);
 }
 
 /* Mobile compositor budget: a full-screen backdrop-filter on the content
@@ -453,19 +452,18 @@
 [data-theme="dark"] .duo-glass,
 [data-theme="dark"] .duo-glass-strong,
 [data-theme="dark"] .duo-rail {
-  background:
-    linear-gradient(
-      180deg,
-      color-mix(in oklab, var(--card) 96%, white 2%),
-      color-mix(in oklab, var(--card) 88%, transparent)
-    );
+  background: linear-gradient(
+    180deg,
+    color-mix(in oklab, var(--card) 96%, white 2%),
+    color-mix(in oklab, var(--card) 88%, transparent)
+  );
   box-shadow:
     inset 0 1px 0 0 color-mix(in oklab, white 14%, transparent),
     0 32px 80px -44px color-mix(in oklab, black 70%, transparent);
 }
 
 [data-theme="dark"] .duo-canvas {
-  background: color-mix(in oklab, var(--background) 58%, transparent);
+  background: color-mix(in oklab, var(--background) 92%, transparent);
   box-shadow:
     inset 0 0 0 1px color-mix(in oklab, var(--border) 65%, transparent),
     0 40px 90px -60px color-mix(in oklab, black 70%, transparent);

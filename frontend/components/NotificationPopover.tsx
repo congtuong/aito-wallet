@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useLayoutEffect, useState, useCallback } from "react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -37,7 +37,7 @@ export function NotificationPopover({
   const [isMarkingAll, setIsMarkingAll] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => whenMotionAllowed(() => {
+  useLayoutEffect(() => whenMotionAllowed(() => {
     if (notifications.length > 0 && listRef.current) {
       gsap.fromTo(
         ".notification-item",

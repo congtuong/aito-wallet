@@ -11,7 +11,7 @@ import {
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { CheckCircle2, Loader2, Receipt, Wallet } from "lucide-react";
+import { CheckCircle2, Receipt, Wallet } from "lucide-react";
 
 import { Button } from "@/components/members/ui/button";
 import {
@@ -23,12 +23,8 @@ import {
 } from "@/components/finance/ui/dialog";
 import { PortalFinance } from "./parts/PortalFinance";
 import { PortalHome } from "./parts/PortalHome";
-import { CopilotKitBoundary } from "@/components/CopilotKitBoundary";
 import { PageTransition } from "@/components/motion/PageTransition";
-import {
-  CopilotSessionProvider,
-  useCopilotSession,
-} from "@/lib/context/copilot-session-context";
+import { CopilotSessionProvider } from "@/lib/context/copilot-session-context";
 import { MyPinForm } from "@/components/settings/group/MyPinForm";
 import { QuickActionOverlay } from "@/components/QuickActionOverlay";
 import {
@@ -798,35 +794,12 @@ function PortalCopilotProvider({
   tenantId: string;
   children: ReactNode;
 }) {
+  // Only the session id lives here; the CopilotKit provider mounts inside
+  // the copilot surfaces when one is actually opened or shown, so the portal
+  // shell never waits on the CopilotKit chunk.
   return (
     <CopilotSessionProvider tenantId={tenantId}>
-      <PortalCopilotBridge tenantId={tenantId}>
-        {children}
-      </PortalCopilotBridge>
-    </CopilotSessionProvider>
-  );
-}
-
-function PortalCopilotBridge({
-  tenantId,
-  children,
-}: {
-  tenantId: string;
-  children: ReactNode;
-}) {
-  const { sessionId } = useCopilotSession();
-  return (
-    <CopilotKitBoundary
-      sessionId={sessionId}
-      tenantId={tenantId}
-      waitForProvider
-      fallback={
-        <div className="flex h-screen items-center justify-center">
-          <Loader2 className="h-8 w-8 animate-spin text-primary" />
-        </div>
-      }
-    >
       {children}
-    </CopilotKitBoundary>
+    </CopilotSessionProvider>
   );
 }

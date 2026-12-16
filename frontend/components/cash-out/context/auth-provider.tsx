@@ -5,6 +5,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useState,
   type ReactNode,
 } from 'react'
@@ -315,10 +316,43 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     syncTokenCookie(accessToken)
   }, [accessToken])
 
+  const value = useMemo(
+    () => ({
+      user,
+      accessToken,
+      refreshToken,
+      isLoading,
+      hasCheckedSession,
+      sessionUnavailable,
+      retrySession,
+      setPreferredBankApp,
+      login,
+      register,
+      sendCode,
+      verifyCode,
+      saveSession,
+      logout,
+    }),
+    [
+      user,
+      accessToken,
+      refreshToken,
+      isLoading,
+      hasCheckedSession,
+      sessionUnavailable,
+      retrySession,
+      setPreferredBankApp,
+      login,
+      register,
+      sendCode,
+      verifyCode,
+      saveSession,
+      logout,
+    ],
+  )
+
   return (
-    <AuthContext.Provider
-      value={{ user, accessToken, refreshToken, isLoading, hasCheckedSession, sessionUnavailable, retrySession, setPreferredBankApp, login, register, sendCode, verifyCode, saveSession, logout }}
-    >
+    <AuthContext.Provider value={value}>
       {children}
     </AuthContext.Provider>
   )

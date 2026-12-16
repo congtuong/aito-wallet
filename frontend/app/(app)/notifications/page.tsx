@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import gsap from "gsap";
 import {
@@ -44,7 +44,7 @@ export default function GlobalNotificationsPage() {
   const { markRead, markAllRead, markReadLocalId, filter, setFilter } =
     notifications;
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (
       notifications.loading ||
       hasAnimated.current ||

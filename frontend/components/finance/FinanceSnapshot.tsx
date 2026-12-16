@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Card, CardContent } from "@/components/cash-out/ui/card";
-import { formatVnd, memberApi, reportApi, settlementApi } from "@/lib/api";
+import { formatVnd, memberApi, reportApi } from "@/lib/api";
 import { useLocale } from "@/components/members/context/locale-context";
 import { useDataRefresh } from "@/lib/hooks/use-data-refresh";
 import { toIntlLocale } from "@/lib/i18n";
@@ -22,6 +22,10 @@ import { FinanceMonthlyFlowChart } from "./parts/FinanceMonthlyFlowChart";
 interface FinanceSnapshotProps {
   tenantId: string;
   currentMemberId: string | null;
+  pairs: NetDebtPair[] | null;
+  batches: SettlementBatchResponse[] | null;
+  settlementsFailed?: boolean;
+  onRefreshSettlements: () => void;
   onOpenSettle: () => void;
   onOpenExpenses: () => void;
 }
@@ -30,16 +34,12 @@ interface Snapshot {
   summary: ReportSummary | null;
   monthly: MonthlyBreakdown[] | null;
   members: MemberResponse[] | null;
-  pairs: NetDebtPair[] | null;
-  batches: SettlementBatchResponse[] | null;
 }
 
 const EMPTY: Snapshot = {
   summary: null,
   monthly: null,
   members: null,
-  pairs: null,
-  batches: null,
 };
 
 interface MoneyRowProps {
@@ -73,56 +73,59 @@ function MoneyRow({ label, value, tone = "default" }: MoneyRowProps) {
 export function FinanceSnapshot({
   tenantId,
   currentMemberId,
+  pairs,
+  batches,
+  settlementsFailed = false,
+  onRefreshSettlements,
   onOpenSettle,
   onOpenExpenses,
 }: FinanceSnapshotProps) {
   const { t, locale } = useLocale();
   const intlLocale = toIntlLocale(locale);
   const [data, setData] = useState<Snapshot>(EMPTY);
-  const [failed, setFailed] = useState(false);
+  const [baseFailed, setBaseFailed] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
 
   const refresh = useCallback(() => setRefreshKey((key) => key + 1), []);
   useDataRefresh(refresh);
 
+  // Group aggregates do not depend on who is signed in. Keeping them out of
+  // the identity-keyed effect stops the whole card refetching a second time
+  // when `/members/me` resolves on mount.
   useEffect(() => {
     let cancelled = false;
     Promise.allSettled([
       reportApi.summary(tenantId),
       reportApi.monthly(tenantId),
       memberApi.listAll(tenantId),
-      settlementApi.simplified(tenantId),
-      currentMemberId
-        ? settlementApi.list(tenantId, undefined, "participant")
-        : Promise.resolve([]),
     ]).then((results) => {
       if (cancelled) return;
-      const [summary, monthly, members, pairs, batches] = results;
+      const [summary, monthly, members] = results;
       setData({
         summary: summary.status === "fulfilled" ? summary.value : null,
         monthly: monthly.status === "fulfilled" ? monthly.value : null,
         members: members.status === "fulfilled" ? members.value : null,
-        pairs: pairs.status === "fulfilled" ? pairs.value : null,
-        batches: batches.status === "fulfilled" ? batches.value : null,
       });
-      setFailed(results.some((result) => result.status === "rejected"));
+      setBaseFailed(results.some((result) => result.status === "rejected"));
     });
     return () => {
       cancelled = true;
     };
-  }, [tenantId, currentMemberId, refreshKey]);
+  }, [tenantId, refreshKey]);
+
+  const failed = baseFailed || settlementsFailed;
 
   const summaryReady = data.summary !== null;
   const membersReady = data.members !== null;
   // No identity yet means "unknown", not "zero": the helper returns zeros
   // for a null member, which must not be painted as a settled balance.
-  const pairsReady = !!currentMemberId && data.pairs !== null;
-  const batchesReady = !!currentMemberId && data.batches !== null;
+  const pairsReady = !!currentMemberId && pairs !== null;
+  const batchesReady = !!currentMemberId && batches !== null;
 
   const position = summarizePersonalPosition(
     currentMemberId,
-    data.pairs ?? [],
-    data.batches ?? [],
+    pairs ?? [],
+    batches ?? [],
   );
 
   const outstandingDebt = useMemo(
@@ -215,7 +218,10 @@ export function FinanceSnapshot({
               <span>{t("finance.snapshot.loadError")}</span>
               <button
                 type="button"
-                onClick={refresh}
+                onClick={() => {
+                  refresh();
+                  onRefreshSettlements();
+                }}
                 className="shrink-0 font-medium text-primary hover:underline"
               >
                 {t("app.error.retry")}

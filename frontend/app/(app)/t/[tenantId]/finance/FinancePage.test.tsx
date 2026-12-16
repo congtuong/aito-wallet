@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { usePaginatedData } from "@/components/finance/hooks/use-paginated-data";
 import * as ReactActual from "react";
 
@@ -228,6 +228,14 @@ jest.mock("@/components/transactions/SimpleTransferQrModal", () => ({
   SimpleTransferQrModal: () => null,
 }));
 
+jest.mock("@/components/finance/RecurringTab", () => ({
+  RecurringTab: () => "RecurringSlot",
+}));
+
+jest.mock("@/components/finance/SettleTab", () => ({
+  SettleTab: () => "SettleSlot",
+}));
+
 jest.mock("next/navigation", () => ({
   useRouter: () => ({ push: jest.fn(), replace: jest.fn() }),
   usePathname: () => "/t/tenant-1/finance",
@@ -384,6 +392,38 @@ describe("FinancePage", () => {
 
     expect(await screen.findByText("Finance Hub")).toBeInTheDocument();
     expect(screen.getByText("New Entry")).toBeInTheDocument();
+  });
+
+  it("keeps a clicked tab active before the URL query catches up", async () => {
+    render(<FinancePage params={Promise.resolve({ tenantId: "tenant-1" })} />);
+
+    await screen.findByText("Finance Hub");
+    const recurring = screen.getByRole("button", { name: "Recurring" });
+    fireEvent.click(recurring);
+
+    await waitFor(() =>
+      expect(recurring).toHaveAttribute("aria-pressed", "true"),
+    );
+    expect(screen.getByRole("button", { name: "Activity" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+  });
+
+  it("keeps a clicked activity filter active before the URL query catches up", async () => {
+    render(<FinancePage params={Promise.resolve({ tenantId: "tenant-1" })} />);
+
+    await screen.findByText("Finance Hub");
+    const payments = screen.getByRole("button", { name: /Payments/ });
+    fireEvent.click(payments);
+
+    await waitFor(() =>
+      expect(payments).toHaveAttribute("aria-pressed", "true"),
+    );
+    expect(screen.getByRole("button", { name: /Expenses/ })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
   });
 
   it("shows per-tab inline loading indicators", async () => {

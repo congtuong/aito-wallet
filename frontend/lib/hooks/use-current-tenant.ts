@@ -22,15 +22,17 @@ export function useCurrentTenant(): {
     return getLastTenantId() || undefined;
   });
 
-  // Keep storage in sync with URL.
+  // Keep storage in sync with URL. Deriving `tenantId` from `urlTenantId`
+  // below already reflects URL changes in the same render; this effect only
+  // updates the fallback state after commit (no setState during render).
   useEffect(() => {
-    if (urlTenantId) saveLastTenantId(urlTenantId);
+    if (!urlTenantId) return;
+    saveLastTenantId(urlTenantId);
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setStoredTenantId((current) =>
+      current === urlTenantId ? current : urlTenantId,
+    );
   }, [urlTenantId]);
-
-  // Reflect URL changes immediately without waiting for the effect.
-  if (urlTenantId && urlTenantId !== storedTenantId) {
-    setStoredTenantId(urlTenantId);
-  }
 
   return { urlTenantId, storedTenantId, tenantId: urlTenantId || storedTenantId };
 }

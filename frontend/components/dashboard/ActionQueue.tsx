@@ -1,9 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 import gsap from "gsap";
-import { useEffect } from "react";
 import {
   CalendarClock,
   ClipboardCheck,
@@ -49,7 +48,7 @@ export function ActionQueue({
     pendingApprovalCashOuts.length +
     upcomingRecurring.length;
 
-  useEffect(() => whenMotionAllowed(() => {
+  useLayoutEffect(() => whenMotionAllowed(() => {
     if (!ref.current) return;
     const ctx = gsap.context(() => {
       const items = ref.current?.querySelectorAll("[data-queue-item]");

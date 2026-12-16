@@ -1,7 +1,7 @@
 "use client";
 
 import { useCurrentTenantMember } from "@/lib/hooks/use-current-tenant-member";
-import { useEffect, useState, useRef, useCallback } from "react";
+import { useEffect, useLayoutEffect, useState, useRef, useCallback } from "react";
 import gsap from "gsap";
 import { toast } from "sonner";
 import { Sheet, SheetContent } from "@/components/cash-out/ui/sheet";
@@ -92,8 +92,10 @@ export function CashOutDetailPanel({
   // started on and consult this after every await, so a slow response for A
   // can never publish over B.
   const activeCashOutIdRef = useRef<string | null>(null);
-  const currentTenantMember = useCurrentTenantMember(tenantId);
   const open = cashOutId != null;
+  // Only resolve the caller when the sheet is open; a closed panel on the
+  // finance page must not add another me + member fetch to every visit.
+  const currentTenantMember = useCurrentTenantMember(open ? tenantId : null);
 
   useEffect(() => {
     if (!open || !cashOutId) {
@@ -135,7 +137,7 @@ export function CashOutDetailPanel({
     };
   }, [tenantId, cashOutId, open, t]);
 
-  useEffect(() => whenMotionAllowed(() => {
+  useLayoutEffect(() => whenMotionAllowed(() => {
     if (!isLoading && cashOut && containerRef.current) {
       const ctx = gsap.context(() => {
         gsap.from(".animate-header", {

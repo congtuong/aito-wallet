@@ -8,10 +8,15 @@ import {
   reportApi,
   recurringApi,
 } from "@/lib/api";
+import {
+  GET_CACHE_TTL_MS,
+  getAccessToken,
+  getRequestCacheEpoch,
+} from "@/lib/api/http";
+import { useAccessToken } from "@/lib/hooks/use-access-token";
 import type { CashOutResponse } from "@/components/cash-out/types/cash-out";
 import type { DebtSummaryResponse } from "@/components/members/types/settlement";
 import type { MemberResponse } from "@/components/members/types/member";
-import { useCurrentTenantMember } from "@/lib/hooks/use-current-tenant-member";
 import type { RecurringCashOutResponse } from "@/components/finance/types/recurring";
 import type { ReportSummary } from "@/components/dashboard/types/report";
 import type { TenantResponse } from "@/components/settings/types/tenant";
@@ -37,17 +42,54 @@ export interface TenantDashboardData {
   refresh: () => void;
 }
 
+type DashboardSnapshot = Omit<TenantDashboardData, "isLoading" | "refresh">;
+
+interface CachedDashboard {
+  snapshot: DashboardSnapshot;
+  expiresAt: number;
+  epoch: number;
+}
+
+// Warm start across page navigations. Constraints mirror the transport GET
+// cache: any write bumps the epoch, the snapshot expires after the same short
+// window, and entries are scoped to the access token so a different caller
+// never paints the previous session's financial figures.
+const dashboardCache = new Map<string, CachedDashboard>();
+
+function readFreshDashboard(
+  tenantId: string | undefined,
+  token: string | null,
+): DashboardSnapshot | undefined {
+  if (!tenantId || typeof window === "undefined") return undefined;
+  const key = `${tenantId}\u0000${token ?? ""}`;
+  const entry = dashboardCache.get(key);
+  if (!entry) return undefined;
+  if (entry.expiresAt <= Date.now() || entry.epoch !== getRequestCacheEpoch()) {
+    dashboardCache.delete(key);
+    return undefined;
+  }
+  return entry.snapshot;
+}
+
 export function useTenantDashboardData(tenantId: string | undefined): TenantDashboardData {
-  const [tenant, setTenant] = useState<TenantResponse | null>(null);
-  const [members, setMembers] = useState<MemberResponse[]>([]);
-  const [recentCashOuts, setRecentCashOuts] = useState<CashOutResponse[]>([]);
-  const [chartCashOuts, setChartCashOuts] = useState<CashOutResponse[]>([]);
-  const [pendingTransfers, setPendingTransfers] = useState<TransferResponse[]>([]);
-  const [allTransfers, setAllTransfers] = useState<TransferResponse[]>([]);
-  const [reportSummary, setReportSummary] = useState<ReportSummary | null>(null);
-  const [debtSummary, setDebtSummary] = useState<DebtSummaryResponse | null>(null);
-  const [upcomingRecurring, setUpcomingRecurring] = useState<RecurringCashOutResponse[]>([]);
-  const [isLoading, setIsLoading] = useState(() => !!tenantId);
+  const accessToken = useAccessToken();
+  const [initial] = useState(() => readFreshDashboard(tenantId, accessToken));
+  const cached = initial;
+  const [tenant, setTenant] = useState<TenantResponse | null>(cached?.tenant ?? null);
+  const [members, setMembers] = useState<MemberResponse[]>(cached?.members ?? []);
+  const [recentCashOuts, setRecentCashOuts] = useState<CashOutResponse[]>(cached?.recentCashOuts ?? []);
+  const [chartCashOuts, setChartCashOuts] = useState<CashOutResponse[]>(cached?.chartCashOuts ?? []);
+  const [pendingTransfers, setPendingTransfers] = useState<TransferResponse[]>(cached?.pendingTransfers ?? []);
+  const [allTransfers, setAllTransfers] = useState<TransferResponse[]>(cached?.allTransfers ?? []);
+  const [reportSummary, setReportSummary] = useState<ReportSummary | null>(cached?.reportSummary ?? null);
+  const [debtSummary, setDebtSummary] = useState<DebtSummaryResponse | null>(cached?.debtSummary ?? null);
+  const [upcomingRecurring, setUpcomingRecurring] = useState<RecurringCashOutResponse[]>(
+    cached?.upcomingRecurring ?? [],
+  );
+  const [loadedSession, setLoadedSession] = useState<{
+    tenantId: string;
+    token: string | null;
+  } | null>(() => (cached && tenantId ? { tenantId, token: accessToken } : null));
   const [refreshTick, setRefreshTick] = useState(0);
 
   const refresh = useCallback(() => setRefreshTick((n) => n + 1), []);
@@ -59,8 +101,10 @@ export function useTenantDashboardData(tenantId: string | undefined): TenantDash
   useEffect(() => {
     if (!tenantId) return;
     let cancelled = false;
-    setIsLoading(true); // eslint-disable-line react-hooks/set-state-in-effect
-    // isLoading flips false in the .then below.
+    const startToken = getAccessToken();
+    const startKey = `${tenantId}\u0000${startToken ?? ""}`;
+    const startEpoch = getRequestCacheEpoch();
+    const fallback = dashboardCache.get(startKey)?.snapshot;
 
     Promise.allSettled([
       tenantApi.get(tenantId),
@@ -74,7 +118,7 @@ export function useTenantDashboardData(tenantId: string | undefined): TenantDash
         .debtSummary(tenantId)
         .catch(() => null as unknown as DebtSummaryResponse),
       recurringApi.list(tenantId, 1, 5).catch(
-        () => ({ items: [] }) as unknown as { items: RecurringCashOutResponse[] },
+        (): { items: RecurringCashOutResponse[] } => ({ items: [] }),
       ),
     ]).then(
       ([
@@ -88,54 +132,105 @@ export function useTenantDashboardData(tenantId: string | undefined): TenantDash
         debtResult,
         recurringResult,
       ]) => {
-        if (cancelled) return;
+        if (cancelled || getAccessToken() !== startToken) return;
 
-        if (tenantResult.status === "fulfilled" && tenantResult.value) {
-          setTenant(tenantResult.value);
+        const resolvedUpcomingRecurring =
+          recurringResult.status === "fulfilled"
+            ? (recurringResult.value.items ?? [])
+                .filter((r) => r.is_active && r.next_run)
+                .sort(
+                  (a, b) =>
+                    new Date(a.next_run ?? 0).getTime() -
+                    new Date(b.next_run ?? 0).getTime(),
+                )
+                .slice(0, 3)
+            : fallback?.upcomingRecurring ?? [];
+
+        const snapshot: DashboardSnapshot = {
+          tenant:
+            tenantResult.status === "fulfilled" && tenantResult.value
+              ? tenantResult.value
+              : fallback?.tenant ?? null,
+          members:
+            membersResult.status === "fulfilled" && membersResult.value
+              ? membersResult.value
+              : fallback?.members ?? [],
+          recentCashOuts:
+            cashOutsResult.status === "fulfilled" && cashOutsResult.value
+              ? cashOutsResult.value.items
+              : fallback?.recentCashOuts ?? [],
+          chartCashOuts:
+            cashOutsChartResult.status === "fulfilled" && cashOutsChartResult.value
+              ? cashOutsChartResult.value.items
+              : fallback?.chartCashOuts ?? [],
+          pendingTransfers:
+            transfersResult.status === "fulfilled" && transfersResult.value
+              ? transfersResult.value.items
+              : fallback?.pendingTransfers ?? [],
+          allTransfers:
+            transfersAllResult.status === "fulfilled" && transfersAllResult.value
+              ? transfersAllResult.value.items
+              : fallback?.allTransfers ?? [],
+          reportSummary:
+            reportResult.status === "fulfilled" && reportResult.value
+              ? reportResult.value
+              : fallback?.reportSummary ?? null,
+          debtSummary:
+            debtResult.status === "fulfilled" && debtResult.value
+              ? (debtResult.value as DebtSummaryResponse)
+              : fallback?.debtSummary ?? null,
+          upcomingRecurring: resolvedUpcomingRecurring,
+        };
+
+        const epochStillValid = startEpoch === getRequestCacheEpoch();
+        const existing = dashboardCache.get(startKey);
+        const unchanged =
+          !!fallback &&
+          !!existing &&
+          epochStillValid &&
+          existing.epoch === startEpoch &&
+          JSON.stringify(snapshot) === JSON.stringify(fallback);
+
+        if (unchanged && existing) {
+          // The transport answered from its GET cache: keep the original
+          // expiry instead of sliding the freshness window on every mount.
+          if (existing.expiresAt <= Date.now()) {
+            dashboardCache.set(startKey, {
+              ...existing,
+              expiresAt: Date.now() + GET_CACHE_TTL_MS,
+            });
+          }
+          setLoadedSession({ tenantId, token: startToken });
+          return;
         }
-        if (membersResult.status === "fulfilled" && membersResult.value) {
-          setMembers(membersResult.value);
+
+        if (epochStillValid) {
+          dashboardCache.set(startKey, {
+            snapshot,
+            expiresAt: Date.now() + GET_CACHE_TTL_MS,
+            epoch: startEpoch,
+          });
+        } else {
+          dashboardCache.delete(startKey);
         }
-        if (cashOutsResult.status === "fulfilled" && cashOutsResult.value) {
-          setRecentCashOuts(cashOutsResult.value.items);
-        }
-        if (cashOutsChartResult.status === "fulfilled" && cashOutsChartResult.value) {
-          setChartCashOuts(cashOutsChartResult.value.items);
-        }
-        if (transfersResult.status === "fulfilled" && transfersResult.value) {
-          setPendingTransfers(transfersResult.value.items);
-        }
-        if (transfersAllResult.status === "fulfilled" && transfersAllResult.value) {
-          setAllTransfers(transfersAllResult.value.items);
-        }
-        if (reportResult.status === "fulfilled" && reportResult.value) {
-          setReportSummary(reportResult.value);
-        }
-        if (debtResult.status === "fulfilled" && debtResult.value) {
-          setDebtSummary(debtResult.value as DebtSummaryResponse);
-        }
-        if (recurringResult.status === "fulfilled" && recurringResult.value) {
-          const items = (recurringResult.value as { items: RecurringCashOutResponse[] })
-            .items;
-          setUpcomingRecurring(
-            items
-              .filter((r) => r.is_active && r.next_run)
-              .sort(
-                (a, b) =>
-                  new Date(a.next_run ?? 0).getTime() -
-                  new Date(b.next_run ?? 0).getTime(),
-              )
-              .slice(0, 3),
-          );
-        }
-        setIsLoading(false);
+
+        setTenant(snapshot.tenant);
+        setMembers(snapshot.members);
+        setRecentCashOuts(snapshot.recentCashOuts);
+        setChartCashOuts(snapshot.chartCashOuts);
+        setPendingTransfers(snapshot.pendingTransfers);
+        setAllTransfers(snapshot.allTransfers);
+        setReportSummary(snapshot.reportSummary);
+        setDebtSummary(snapshot.debtSummary);
+        setUpcomingRecurring(snapshot.upcomingRecurring);
+        setLoadedSession({ tenantId, token: startToken });
       },
     );
 
     return () => {
       cancelled = true;
     };
-  }, [tenantId, refreshTick]);
+  }, [tenantId, refreshTick, accessToken]);
 
   return {
     tenant,
@@ -147,7 +242,13 @@ export function useTenantDashboardData(tenantId: string | undefined): TenantDash
     reportSummary,
     debtSummary,
     upcomingRecurring,
-    isLoading,
+    isLoading:
+      !!tenantId &&
+      !(
+        loadedSession &&
+        loadedSession.tenantId === tenantId &&
+        loadedSession.token === accessToken
+      ),
     refresh,
   };
 }

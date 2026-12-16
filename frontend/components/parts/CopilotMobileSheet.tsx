@@ -5,6 +5,7 @@ import { PanelRightClose, Sparkles } from 'lucide-react'
 import { Button } from '@/components/members/ui/button'
 import { CopilotHistoryToggle } from '@/components/parts/CopilotHistoryToggle'
 import { cn } from '@/components/parts/helpers/utils'
+import { CopilotKitBoundary } from '@/components/CopilotKitBoundary'
 
 // The chat surface pulls the CopilotKit UI + action registry (~heavy). Keep
 // it out of the shell chunk and mount it only while the sheet is open.
@@ -86,12 +87,21 @@ export function CopilotMobileSheet({
 
       <div className="min-h-0 flex-1 p-4">
         {isOpen ? (
-          <CopilotPanelBody
-            showHistory={showHistory}
+          <CopilotKitBoundary
             tenantId={tenantId}
-            memberId={memberId}
-            onSelectSession={onSelectSession}
-          />
+            fallback={
+              <div className="flex h-32 items-center justify-center text-xs text-muted-foreground">
+                Đang tải trợ lý…
+              </div>
+            }
+          >
+            <CopilotPanelBody
+              showHistory={showHistory}
+              tenantId={tenantId}
+              memberId={memberId}
+              onSelectSession={onSelectSession}
+            />
+          </CopilotKitBoundary>
         ) : null}
       </div>
     </div>

@@ -1,12 +1,14 @@
 "use client";
-import { Activity, useEffect, useRef } from "react";
-import gsap from "gsap";
-import { D, E, EXIT_RATIO } from "@/lib/motion/tokens";
-import { usePrefersReducedMotion } from "@/components/motion/hooks/use-prefers-reduced-motion";
+import { Activity } from "react";
 
 interface Props {
+  /** Stable identity for this panel. Changing it intentionally remounts. */
   tabKey: string;
-  direction?: "forward" | "back";
+  /**
+   * Hidden panels stay mounted inside <Activity> so their state and DOM
+   * survive tab switches; only effects are torn down while hidden.
+   */
+  active?: boolean;
   children: React.ReactNode;
   /**
    * Optional accessibility wiring. When `panelId` and `tabId` are provided the
@@ -17,35 +19,25 @@ interface Props {
   tabId?: string;
 }
 
-// <Activity> preserves DOM/state when tab is hidden (react-best-practices/rendering-activity.md).
-// Key keeps content unique per tab.
-export function TabTransition({ tabKey, direction = "forward", children, panelId, tabId }: Props) {
-  const reduced = usePrefersReducedMotion();
-  const ref = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (reduced || !ref.current) return;
-
-    // motion-craft §8: animate transform/opacity only. Animate from offset to 0.
-    const x = direction === "forward" ? 24 : -24;
-    const ctx = gsap.context(() => {
-      gsap.fromTo(
-        ref.current,
-        { opacity: 0, x },
-        { opacity: 1, x: 0, duration: D.base, ease: E.expo },
-      );
-    }, ref);
-    return () => ctx.revert();
-  }, [tabKey, direction, reduced]);
-
+// Each tab owns one TabTransition. Render visited panels side by side and
+// toggle `active` instead of mounting only the active child: keeping the
+// panel mounted preserves state and DOM, so switching back does not remount
+// components, refetch data, or replay entrance animations.
+export function TabTransition({
+  tabKey,
+  active = true,
+  children,
+  panelId,
+  tabId,
+}: Props) {
   const a11yProps =
     panelId && tabId
       ? ({ role: "tabpanel", id: panelId, "aria-labelledby": tabId } as const)
       : ({} as const);
 
   return (
-    <Activity mode={tabKey ? "visible" : "hidden"}>
-      <div ref={ref} key={tabKey} {...a11yProps}>
+    <Activity mode={active ? "visible" : "hidden"}>
+      <div key={tabKey} {...a11yProps}>
         {children}
       </div>
     </Activity>

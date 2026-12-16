@@ -4,6 +4,7 @@ import type React from 'react'
 import dynamic from 'next/dynamic'
 import { CopilotPanelHeader } from '@/components/parts/CopilotPanelHeader'
 import { CopilotCollapsedRail } from '@/components/parts/CopilotCollapsedRail'
+import { CopilotKitBoundary } from '@/components/CopilotKitBoundary'
 
 // The chat surface is its own chunk; it is rendered only while the panel is
 // open, so a closed panel never pays to parse or mount CopilotKit's UI.
@@ -78,12 +79,21 @@ export function CopilotDesktopPanel({
 
         {isOpen ? (
           <div ref={contentRef} className="min-h-0 flex-1 p-4">
-            <CopilotPanelBody
-              showHistory={showHistory}
+            <CopilotKitBoundary
               tenantId={tenantId}
-              memberId={memberId}
-              onSelectSession={onSelectSession}
-            />
+              fallback={
+                <div className="flex h-32 items-center justify-center text-xs text-muted-foreground">
+                  Đang tải trợ lý…
+                </div>
+              }
+            >
+              <CopilotPanelBody
+                showHistory={showHistory}
+                tenantId={tenantId}
+                memberId={memberId}
+                onSelectSession={onSelectSession}
+              />
+            </CopilotKitBoundary>
           </div>
         ) : (
           <CopilotCollapsedRail

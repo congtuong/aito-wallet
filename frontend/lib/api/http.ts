@@ -337,10 +337,17 @@ function refreshSession(refreshToken: string): Promise<TokenPair> {
 }
 
 
-const GET_CACHE_TTL_MS = 10_000;
+export const GET_CACHE_TTL_MS = 10_000;
 const getCache = new Map<string, { value: unknown; expires: number }>();
 const inFlightGets = new Map<string, Promise<unknown>>();
 let cacheEpoch = 0;
+
+/** Changes whenever a write invalidates the GET cache. Hooks that keep a
+ *  synchronous warm snapshot alongside the transport cache compare epochs so
+ *  a mutation immediately disqualifies their snapshot. */
+export function getRequestCacheEpoch(): number {
+  return cacheEpoch;
+}
 
 /**
  * Share identical in-flight GETs between components and keep completed

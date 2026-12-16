@@ -15,7 +15,9 @@ below this group read it from the URL rather than from a prop.
 
 - `AppLayout` — the default export; the group layout. It reads the tenant id
   out of the pathname with `/^\/t\/([^/]+)/` and wraps its children in
-  `QuickActionProvider`, `CopilotSessionProvider`, and `CopilotWrapper`.
+  `QuickActionProvider` and `CopilotSessionProvider`. Neither wraps
+  `children` in the lazily loaded CopilotKit provider; doing so remounted the
+  whole shell when the chunk arrived.
 - `AppLayoutContent` — the shell body. Holds the tenant list, the auth
   guard, the tenant resolution, the collapse state, and the copilot
   visibility decision.
@@ -26,11 +28,13 @@ below this group read it from the URL rather than from a prop.
 - `MobileTabBar` (`components/parts/MobileTabBar.tsx`) — the five primary
   destinations from `tenantNavItems`, rendered as a flex row below the
   scroll area.
-- `CopilotWrapper` — binds the copilot session id and the tenant id to
-  `CopilotKitBoundary`.
-- `CopilotSidePanel` / `DynamicIslandCopilot` — lazily imported children
-  (`ssr: false`) so the roughly 80KB CopilotKit runtime is not part of the
-  first paint.
+- `CopilotSidePanel` / `DynamicIslandCopilot` — lazily imported components
+  (`ssr: false`) that mount their own `CopilotKitBoundary` only when the
+  desktop panel opens or the tablet island is visible, so the roughly 80KB
+  CopilotKit runtime is not part of the first paint.
+- `AppMobileHeader` and `MobileTabBar` render only under `isCompact`; a
+  CSS-hidden mobile tree would still mount its duplicate notification poller
+  and menus on desktop.
 - `AppError` — the group's error boundary. It catches errors inside the
   authenticated tree and offers a retry plus a way back to the dashboard.
 - `AppLoading` — the group's loading boundary. It only fires inside the page

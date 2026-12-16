@@ -1,6 +1,6 @@
 'use client'
 
-import React, { createContext, useContext, useState, useCallback, useEffect } from 'react'
+import React, { createContext, useContext, useState, useCallback, useEffect, useMemo } from 'react'
 import { agentSessionApi } from '@/lib/api'
 import { AgentSessionResponse } from '../types'
 
@@ -39,10 +39,6 @@ export function CopilotSessionProvider({ children, tenantId }: { children: React
   }, [tenantId])
 
   useEffect(() => {
-    refreshSessions()
-  }, [refreshSessions])
-
-  useEffect(() => {
     if (sessionId) {
       localStorage.setItem('copilot-session-id', sessionId)
     } else {
@@ -62,20 +58,27 @@ export function CopilotSessionProvider({ children, tenantId }: { children: React
     }
   }, [refreshSessions])
 
+  const value = useMemo(
+    () => ({
+      sessionId,
+      setSessionId,
+      sessions,
+      loading,
+      refreshSessions,
+      createNewSession,
+    }),
+    [sessionId, sessions, loading, refreshSessions, createNewSession],
+  )
+
   return (
-    <CopilotSessionContext.Provider
-      value={{
-        sessionId,
-        setSessionId,
-        sessions,
-        loading,
-        refreshSessions,
-        createNewSession
-      }}
-    >
+    <CopilotSessionContext.Provider value={value}>
       {children}
     </CopilotSessionContext.Provider>
   )
+}
+
+export function useOptionalCopilotSession() {
+  return useContext(CopilotSessionContext)
 }
 
 export function useCopilotSession() {

@@ -35,11 +35,7 @@ import { QuickActionProvider } from "@/components/parts/context/quick-action-con
 import { QuickActionOverlay } from "@/components/QuickActionOverlay";
 import { emitDataRefresh } from "@/lib/hooks/use-data-refresh";
 
-import {
-  CopilotSessionProvider,
-  useCopilotSession,
-} from "@/lib/context/copilot-session-context";
-import { CopilotKitBoundary } from "@/components/CopilotKitBoundary";
+import { CopilotSessionProvider } from "@/lib/context/copilot-session-context";
 import { useLocale } from "@/components/members/context/locale-context";
 import { allNavItems } from "@/lib/helpers/nav-config";
 import { sessionView } from "@/lib/helpers/session-view";
@@ -48,21 +44,6 @@ import { useCurrentTenant } from "@/lib/hooks/use-current-tenant";
 import { PageTransition } from "@/components/motion/PageTransition";
 import { useMediaQuery } from "@/lib/hooks/use-media-query";
 import { EmailVerificationBanner } from "./components/EmailVerificationBanner";
-
-function CopilotWrapper({
-  children,
-  tenantId,
-}: {
-  children: React.ReactNode;
-  tenantId?: string;
-}) {
-  const { sessionId } = useCopilotSession();
-  return (
-    <CopilotKitBoundary sessionId={sessionId} tenantId={tenantId}>
-      {children}
-    </CopilotKitBoundary>
-  );
-}
 
 function AppLayoutContent({ children }: { children: React.ReactNode }) {
   const router = useRouter();
@@ -118,8 +99,12 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
 
   const hasAttemptedFetch = useRef(false);
   useEffect(() => {
+    // Wait for the user-keyed fetch above; running on the same first render
+    // fired a second `/api/tenants` request in parallel with it. Only retry
+    // once if the loaded list genuinely does not contain the URL tenant.
     if (
       requestedTenantId &&
+      hasLoadedTenants &&
       !tenants.some((t) => t.id === requestedTenantId) &&
       !hasAttemptedFetch.current
     ) {
@@ -130,7 +115,7 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
         .catch(() => {})
         .finally(() => setHasLoadedTenants(true));
     }
-  }, [requestedTenantId, tenants]);
+  }, [requestedTenantId, tenants, hasLoadedTenants]);
 
   // Reset fetch flag when tenantId changes from URL
   useEffect(() => {
@@ -331,14 +316,16 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
 
       {/* Main Content Area — the inset "inner display" canvas. */}
       <div className="duo-canvas relative z-10 flex min-w-0 flex-1 flex-col overflow-visible pt-[calc(3.25rem+env(safe-area-inset-top))] md:overflow-hidden md:pt-0">
-        <AppMobileHeader
-          tenantId={shellTenantId}
-          tenantName={currentTenant?.name}
-          tenants={tenants}
-          activeLabel={activeNavLabel}
-          onLogout={logout}
-          progressRef={progressRef}
-        />
+        {isCompact ? (
+          <AppMobileHeader
+            tenantId={shellTenantId}
+            tenantName={currentTenant?.name}
+            tenants={tenants}
+            activeLabel={activeNavLabel}
+            onLogout={logout}
+            progressRef={progressRef}
+          />
+        ) : null}
 
         {/* Verification banner (only renders when email_verified=false) */}
         <EmailVerificationBanner />
@@ -355,7 +342,7 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
         </main>
 
         {/* iOS-style tab bar: a flex row, so the scroller ends above it. */}
-        <MobileTabBar tenantId={shellTenantId} />
+        {isCompact ? <MobileTabBar tenantId={shellTenantId} /> : null}
       </div>
 
       <QuickActionOverlay tenantId={tenantId} onSuccess={emitDataRefresh} />
@@ -381,9 +368,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <QuickActionProvider>
       <CopilotSessionProvider tenantId={tenantId}>
-        <CopilotWrapper tenantId={tenantId}>
-          <AppLayoutContent>{children}</AppLayoutContent>
-        </CopilotWrapper>
+        <AppLayoutContent>{children}</AppLayoutContent>
       </CopilotSessionProvider>
     </QuickActionProvider>
   );

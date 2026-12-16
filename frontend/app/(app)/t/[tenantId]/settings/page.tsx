@@ -2,7 +2,13 @@
 
 import { useAuth } from "@/components/cash-out/context/auth";
 import { useCurrentTenantMember } from "@/lib/hooks/use-current-tenant-member";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { useParams } from "next/navigation";
 import { toast } from "sonner";
 import { Settings } from "lucide-react";
@@ -88,7 +94,7 @@ export default function SettingsPage() {
     }
   }, [tenantId]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (
       !containerRef.current ||
       !tenant ||

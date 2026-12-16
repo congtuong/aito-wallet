@@ -7,9 +7,6 @@ import {
 } from "bun:test";
 import { render, screen, fireEvent } from "@testing-library/react";
 
-const mockReplace = jest.fn();
-let mockSearchParamsValue = new URLSearchParams();
-
 jest.mock("@/components/members/context/locale-context", () => ({
   useLocale: () => ({
     t: (key: string) => {
@@ -24,21 +21,11 @@ jest.mock("@/components/members/context/locale-context", () => ({
   }),
 }));
 
-jest.mock("next/navigation", () => ({
-  useSearchParams: () => mockSearchParamsValue,
-  usePathname: () => "/t/t-1/members",
-  useRouter: () => ({
-    replace: mockReplace,
-    push: jest.fn(),
-  }),
-}));
-
 import { MemberListToolbar } from "../MemberListToolbar";
 
 describe("MemberListToolbar", () => {
   beforeEach(() => {
-    mockReplace.mockClear();
-    mockSearchParamsValue = new URLSearchParams();
+    window.history.replaceState(null, "", "/t/t-1/members");
   });
 
   it("renders all three filter chips", () => {
@@ -70,25 +57,31 @@ describe("MemberListToolbar", () => {
   it("updates the URL query param when a chip is clicked", () => {
     render(<MemberListToolbar value="all" onChange={() => {}} />);
     fireEvent.click(screen.getByRole("button", { name: "Archived" }));
-    expect(mockReplace).toHaveBeenCalledTimes(1);
-    const calledWith = mockReplace.mock.calls[0][0] as string;
-    expect(calledWith).toContain("filter=archived");
+    expect(window.location.pathname).toBe("/t/t-1/members");
+    expect(window.location.search).toContain("filter=archived");
   });
 
   it("does not push a filter param when 'all' is chosen", () => {
+    window.history.replaceState(
+      null,
+      "",
+      "/t/t-1/members?filter=archived",
+    );
     render(<MemberListToolbar value="archived" onChange={() => {}} />);
     fireEvent.click(screen.getByRole("button", { name: "All" }));
-    const calledWith = mockReplace.mock.calls[0][0] as string;
-    expect(calledWith).not.toContain("filter=");
+    expect(window.location.search).not.toContain("filter=");
   });
 
   it("preserves other existing query params when changing filter", () => {
-    mockSearchParamsValue = new URLSearchParams("edit=m-1&page=2");
+    window.history.replaceState(
+      null,
+      "",
+      "/t/t-1/members?edit=m-1&page=2",
+    );
     render(<MemberListToolbar value="all" onChange={() => {}} />);
     fireEvent.click(screen.getByRole("button", { name: "Archived" }));
-    const calledWith = mockReplace.mock.calls[0][0] as string;
-    expect(calledWith).toContain("edit=m-1");
-    expect(calledWith).toContain("page=2");
-    expect(calledWith).toContain("filter=archived");
+    expect(window.location.search).toContain("edit=m-1");
+    expect(window.location.search).toContain("page=2");
+    expect(window.location.search).toContain("filter=archived");
   });
 });

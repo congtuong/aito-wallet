@@ -1,7 +1,7 @@
 "use client";
 
-import { useCurrentTenantMember } from "@/lib/hooks/use-current-tenant-member";
-import { use, useEffect, useMemo, useRef } from "react";
+import { useCurrentTenantMemberState } from "@/lib/hooks/use-current-tenant-member";
+import { use, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import gsap from "gsap";
 import Link from "next/link";
 import {
@@ -78,13 +78,27 @@ export default function DashboardPage({
   const { t, locale } = useLocale();
   const intlLocale = toIntlLocale(locale);
 
-  const currentMember = useCurrentTenantMember(tenantId);
+  const { member: currentMember, loading: memberLoading } =
+    useCurrentTenantMemberState(tenantId);
   const isAdmin =
     currentMember?.role === "admin" || currentMember?.role === "owner";
+  // Paint the dashboard once: waiting for the caller's own row avoids
+  // rendering zeroed balances/admin actions and repainting them a moment
+  // later when `/members/me` resolves.
+  const pageLoading = isLoading || memberLoading;
+
+  // The charts chunk loads in parallel with the dashboard aggregates instead
+  // of mounting a second round of skeleton cards after the page appears.
+  useEffect(() => {
+    void import("@/components/dashboard/DashboardCharts");
+  }, []);
 
   // Reveal animation for sections (motion-craft §1 stagger rule, ≤500ms total).
-  useEffect(() => {
-    if (isLoading) return;
+  // Must run in a layout effect: the sections are already painted when the
+  // data resolves, so a passive effect would visibly blank them for one frame
+  // before fading back in.
+  useLayoutEffect(() => {
+    if (pageLoading) return;
     return whenMotionAllowed(() => {
       const ctx = gsap.context(() => {
         gsap.fromTo(
@@ -101,7 +115,7 @@ export default function DashboardPage({
       }, containerRef);
       return () => ctx.revert();
     });
-  }, [isLoading]);
+  }, [pageLoading]);
 
   // Pending cash-outs the current member still has to approve. Only members
   // with a non-zero share are voters; a vote already cast removes the item.
@@ -131,7 +145,7 @@ export default function DashboardPage({
     0,
   );
 
-  if (isLoading) {
+  if (pageLoading) {
     return (
       <div className="space-y-6 pb-12">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">

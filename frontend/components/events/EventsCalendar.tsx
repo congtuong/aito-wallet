@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef } from "react";
+import { useLayoutEffect, useMemo, useRef } from "react";
 import gsap from "gsap";
 import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
 
@@ -142,7 +142,7 @@ export function EventsCalendar({
   const weekdayLabels = WEEKDAY_LABELS[locale];
 
   // Subtle fade when month changes; no per-cell stagger (42 cells too noisy).
-  useEffect(() => whenMotionAllowed(() => {
+  useLayoutEffect(() => whenMotionAllowed(() => {
     const root = containerRef.current;
     if (!root) return;
     const ctx = gsap.context(() => {

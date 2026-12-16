@@ -18,6 +18,8 @@ export type MemberEmptyVariant =
 interface Props {
   variant: MemberEmptyVariant;
   tenantId: string;
+  /** Open the create panel in place instead of routing to /members/new. */
+  onCreate?: () => void;
   onViewArchived?: () => void;
   /** Surfaces when the user is searching so we can offer a "clear search"
    *  CTA in addition to the default copy. */
@@ -32,6 +34,7 @@ interface Props {
 export function MemberEmptyState({
   variant,
   tenantId,
+  onCreate,
   onViewArchived,
   hasActiveFilter,
   onClearFilter,
@@ -47,10 +50,14 @@ export function MemberEmptyState({
         icon={<UsersIcon className="h-10 w-10" />}
         title={t("members.empty.noMembers.title")}
         body={t("members.empty.noMembers.body")}
-        primaryCta={{
-          label: t("members.empty.noMembers.cta"),
-          href: `/t/${tenantId}/members/new`,
-        }}
+        primaryCta={
+          onCreate
+            ? { label: t("members.empty.noMembers.cta"), onClick: onCreate }
+            : {
+                label: t("members.empty.noMembers.cta"),
+                href: `/t/${tenantId}/members/new`,
+              }
+        }
       />
     );
   }
@@ -109,17 +116,30 @@ export function MemberEmptyState({
             {t("members.empty.noMatches.clearCta")}
           </Button>
         ) : null}
-        <Link href={`/t/${tenantId}/members/new`}>
+        {onCreate ? (
           <Button
             variant="ghost"
             size="sm"
             className="h-8 rounded-md"
             data-testid="add-member-from-empty"
+            onClick={onCreate}
           >
             <UserPlus className="mr-1.5 h-3.5 w-3.5" />
             {t("members.addMember")}
           </Button>
-        </Link>
+        ) : (
+          <Link href={`/t/${tenantId}/members/new`}>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-8 rounded-md"
+              data-testid="add-member-from-empty"
+            >
+              <UserPlus className="mr-1.5 h-3.5 w-3.5" />
+              {t("members.addMember")}
+            </Button>
+          </Link>
+        )}
       </div>
     </div>
   );

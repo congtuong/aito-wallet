@@ -1,7 +1,9 @@
 "use client";
 
-import { use, useEffect, useRef } from "react";
+import { use, useLayoutEffect, useRef } from "react";
+import { Loader2 } from "lucide-react";
 import { CopilotChat } from "@/components/CopilotChat";
+import { CopilotKitBoundary } from "@/components/CopilotKitBoundary";
 import { CopilotSessionManager } from "@/components/CopilotSessionManager";
 import {
   Card,
@@ -25,7 +27,7 @@ export default function ChatPage({
   const { t } = useLocale();
   const containerRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!containerRef.current) return;
     return whenMotionAllowed(() => {
       gsap.from(containerRef.current!, {
@@ -51,7 +53,16 @@ export default function ChatPage({
                 the suggestion cards follow it. From `md` the card owns the
                 height and the inner conversation takes the remainder. */}
             <div className="h-auto md:h-[640px] xl:h-[660px]">
-              <CopilotChat tenantId={tenantId} variant="page" />
+              <CopilotKitBoundary
+                tenantId={tenantId}
+                fallback={
+                  <div className="flex h-full items-center justify-center">
+                    <Loader2 className="h-6 w-6 animate-spin text-primary" />
+                  </div>
+                }
+              >
+                <CopilotChat tenantId={tenantId} variant="page" />
+              </CopilotKitBoundary>
             </div>
           </CardContent>
         </Card>

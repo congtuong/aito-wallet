@@ -38,6 +38,8 @@ interface Props {
   /** True when the parent has a search/filter active — surfaces a clear CTA. */
   hasActiveFilter?: boolean;
   onClearFilter?: () => void;
+  /** Open the create panel in place instead of navigating to /members/new. */
+  onCreate?: () => void;
   onMemberClick: (memberId: string, memberName: string) => void;
   onEdit: (memberId: string) => void;
   onSettle: (memberId: string) => void;
@@ -72,6 +74,7 @@ export function MembersListView({
   emptyVariant = "no-matches",
   hasActiveFilter,
   onClearFilter,
+  onCreate,
   onMemberClick,
   onEdit,
   onSettle,
@@ -93,6 +96,7 @@ export function MembersListView({
         tenantId={tenantId}
         hasActiveFilter={hasActiveFilter}
         onClearFilter={onClearFilter}
+        onCreate={onCreate}
         onViewArchived={onViewArchived}
       />
     );

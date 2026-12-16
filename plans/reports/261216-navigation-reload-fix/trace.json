@@ -1,0 +1,34 @@
+{
+  "result": "PASS",
+  "bootId": "8p1i8ycy9zp",
+  "pageErrors": [],
+  "totalRscRequests": 13,
+  "log": [
+    "Finance page loaded — RSC=10 (initial) panelPreserved=— shellPreserved=YES reload=NO — Document boot id 8p1i8ycy9zp; shell main#main + aside nodes marked",
+    "Activity → filter Payments — RSC=0 panelPreserved=YES shellPreserved=YES reload=NO — URL filter=payments updated without RSC; same panel DOM node",
+    "Finance tab → Recurring — RSC=0 panelPreserved=YES shellPreserved=YES reload=NO — Activity panel kept mounted (hidden); no route navigation / remount",
+    "Finance tab → Activity (return) — RSC=0 panelPreserved=YES shellPreserved=YES reload=NO — Revisiting Activity shows the exact same DOM node; Recurring stays mounted hidden",
+    "Finance tab → Recurring (revisit) — RSC=0 panelPreserved=YES shellPreserved=YES reload=NO — Same Recurring DOM node and content; 0 network API calls thanks to cached client data",
+    "Finance tab → Settle — RSC=0 panelPreserved=YES shellPreserved=YES reload=NO — Settle loads net debt data (Bob) before showing panels; no RSC/remount",
+    "Settle → Recurring → Settle — RSC=0 panelPreserved=YES shellPreserved=YES reload=NO — Same Settle DOM node with Bob debt still rendered; no loading skeleton / no RSC",
+    "Sidebar → Community (Members) — RSC=1 (expected route) panelPreserved=— shellPreserved=YES reload=NO — Next route RSC fetched; boot id unchanged and same main#main/aside nodes survive → no document or shell remount",
+    "Members → view Balances — RSC=0 panelPreserved=YES shellPreserved=YES reload=NO — Member list row stays mounted hidden while Balances is visible",
+    "Members → view List (return) — RSC=0 panelPreserved=YES shellPreserved=YES reload=NO — Same row DOM node visible again; no remount / refetch",
+    "Members → filter Archived — RSC=0 panelPreserved=YES shellPreserved=YES reload=NO — URL filter=archived, 1 list API call (expected), 0 RSC",
+    "Members → Add Member — RSC=0 panelPreserved=— shellPreserved=YES reload=NO — Form opens in place without ?new=1 navigation, no RSC request",
+    "Sidebar → Dashboard — PASS — RSC=2 (expected route) panelPreserved=YES shellPreserved=YES reload=NO — All checks passed. Page errors: 0. Same shell main#main/aside nodes survived Finance → Members → Dashboard"
+  ],
+  "shell": {
+    "assertion": "same main#main and aside DOM nodes across Finance → Members → Dashboard",
+    "preserved": true
+  },
+  "finalSummary": {
+    "step": "Sidebar → Dashboard — PASS",
+    "rsc": "2 (expected route)",
+    "preserved": "YES",
+    "shell": "YES",
+    "reload": "NO",
+    "note": "All checks passed. Page errors: 0. Same shell main#main/aside nodes survived Finance → Members → Dashboard"
+  },
+  "recordedAt": "2026-12-16T08:36:06.681Z"
+}

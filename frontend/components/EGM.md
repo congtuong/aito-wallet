@@ -30,10 +30,15 @@ Copilot:
 - `CopilotSidePanel` — the tenant-aware copilot side panel; props `tenantId?`.
 - `CopilotSessionManager` — the copilot session list; props `tenantId?`,
   `onSelect?`.
-- `CopilotKitBoundary` — lazily mounts the authenticated CopilotKit provider.
+- `CopilotKitBoundary` — lazily mounts the authenticated CopilotKit provider
+  around one copilot surface (panel, island, chat page); it waits for the
+  chunk instead of wrapping already-rendered children, so the surrounding
+  subtree never remounts.
 - `CopilotKitWithAuth` — the CopilotKit provider wired to the session token.
 - `DynamicIslandCopilot` — the floating copilot trigger/input; props
-  `tenantId?`.
+  `tenantId?`. The wrapper is media-query-gated and lazy-loads
+  `DynamicIslandCopilotInner` (the CopilotKit hook surface) behind
+  `CopilotKitBoundary`.
 
 Forms:
 - `CashOutForm` — the core expense create/edit form; props `CashOutFormProps`.
@@ -93,9 +98,11 @@ Subdirectories:
   current path equals the href or starts with it followed by `/`.
 - The sidebar's collapse is a Tailwind width transition, not a GSAP tween —
   animating the width forced a reflow of every child on every toggle.
-- The copilot provider is loaded lazily by `CopilotKitBoundary`: the children
-  render immediately and the provider is wrapped in once the dynamic import
-  resolves, so the CopilotKit runtime never blocks the first paint.
+- The copilot provider is loaded lazily by `CopilotKitBoundary` around the
+  copilot surface only. The boundary renders its fallback until the dynamic
+  import resolves, then mounts both the provider and its children together;
+  it must never wrap the app shell or a whole page, because React would
+  unmount and remount that subtree when the provider element appears.
 - `CopilotKitWithAuth` attaches the session bearer token and the
   `X-Tenant-Id` header to every copilot request; the tenant id is therefore
   always tenant-scoped on the wire.

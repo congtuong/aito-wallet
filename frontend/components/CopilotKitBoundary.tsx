@@ -1,27 +1,37 @@
 'use client'
 
 import { ReactNode, useEffect, useState } from 'react'
+import { useOptionalCopilotSession } from '@/lib/context/copilot-session-context'
 
 interface CopilotKitBoundaryProps {
   children: ReactNode
   sessionId?: string
   tenantId?: string
-  /** Render the fallback until the lazy CopilotKit provider is ready.
-   *  Surfaces that can mount Copilot hooks on first render (e.g. the
-   *  share-portal Assistant route) must wait, or the hook runs outside
-   *  its provider. */
-  waitForProvider?: boolean;
+  /** Rendered while the lazy CopilotKit provider chunk loads. */
   fallback?: ReactNode;
 }
 
+/**
+ * Lazily mounts the CopilotKit provider around a copilot surface only.
+ *
+ * Children mount inside the provider on first render. They are deliberately
+ * NOT rendered before the provider resolves: wrapping them later would change
+ * the element type at this position and force React to unmount and remount
+ * the whole subtree (re-running every page fetch and animation). Callers
+ * should wrap only the copilot surface, never the app shell or a page.
+ */
 export function CopilotKitBoundary({
   children,
   sessionId,
   tenantId,
-  waitForProvider = false,
   fallback = null,
 }: CopilotKitBoundaryProps) {
-  const [Provider, setProvider] = useState<null | ((props: CopilotKitBoundaryProps) => ReactNode)>(null)
+  const session = useOptionalCopilotSession()
+  const [Provider, setProvider] = useState<null | ((props: {
+    children: ReactNode
+    sessionId?: string
+    tenantId?: string
+  }) => ReactNode)>(null)
 
   useEffect(() => {
     let isMounted = true
@@ -38,8 +48,12 @@ export function CopilotKitBoundary({
   }, [])
 
   if (!Provider) {
-    return <>{waitForProvider ? fallback : children}</>
+    return <>{fallback}</>
   }
 
-  return <Provider sessionId={sessionId} tenantId={tenantId}>{children}</Provider>
+  return (
+    <Provider sessionId={sessionId ?? session?.sessionId} tenantId={tenantId}>
+      {children}
+    </Provider>
+  )
 }

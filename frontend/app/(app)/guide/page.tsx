@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useMemo } from "react";
+import { useLayoutEffect, useRef, useMemo } from "react";
 import gsap from "gsap";
 import {
   Trophy,
@@ -31,7 +31,7 @@ export default function GuidePage() {
   const { t } = useLocale();
   const containerRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     // Reduced motion: the whole reveal and icon float never runs when the
     // reader asked for less motion.
     return whenMotionAllowed(() => {

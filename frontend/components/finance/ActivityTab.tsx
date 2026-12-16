@@ -2,7 +2,6 @@
 
 import {
   ClipboardList,
-  Loader2,
   Receipt,
   ArrowDownLeft,
   ArrowRightLeft,
@@ -80,14 +79,6 @@ export function ActivityTab({ s, filter, onFilterChange }: Props) {
     audit: s.activities.total,
   };
 
-  if (isSliceLoading(filter, s)) {
-    return (
-      <div className="flex items-center justify-center py-10">
-        <Loader2 className="h-6 w-6 animate-spin text-primary" />
-      </div>
-    );
-  }
-
   return (
     <ActivitySelectedView
       filters={filters}
@@ -95,6 +86,7 @@ export function ActivityTab({ s, filter, onFilterChange }: Props) {
       onChange={onFilterChange}
       counts={counts}
       s={s}
+      loading={isSliceLoading(filter, s)}
     />
   );
 }

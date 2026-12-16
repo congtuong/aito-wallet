@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import {
   User,
   Info,
@@ -37,7 +37,7 @@ export default function ProfilePage() {
 
   const containerRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!containerRef.current) return;
     return whenMotionAllowed(() => {
       const ctx = gsap.context(() => {

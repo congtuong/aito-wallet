@@ -36,6 +36,11 @@ export function usePaginatedData<T>({
   const [page, setPage] = useState(1);
   const [pageSize, setPageSizeState] = useState(initialPageSize);
   const [refreshKey, setRefreshKey] = useState(0);
+  // <Activity> tears down and re-runs effects when a hidden tab becomes
+  // visible again while keeping hook state/DOM. Remember the completed
+  // request key so reconnecting does not flip loading back on and refetch
+  // the list (which flashed the inline spinner on every return to a tab).
+  const loadedKeyRef = useRef<string | null>(null);
 
   const fetcherRef = useRef(fetcher);
   useEffect(() => {
@@ -44,6 +49,13 @@ export function usePaginatedData<T>({
 
 
   useEffect(() => {
+    const loadKey = JSON.stringify([page, pageSize, refreshKey, ...deps]);
+    if (loadedKeyRef.current === loadKey) {
+      // Activity reconnect for the same query: keep the already-loaded list
+      // and do not show the initial-load spinner again.
+      setLoading(false);
+      return;
+    }
     let cancelled = false;
     // Flip loading synchronously inside the effect — the previous version did
     // this during render, which React 19 concurrent rendering may drop,
@@ -58,6 +70,7 @@ export function usePaginatedData<T>({
           setTotal(res.total);
           setTotalPages(res.pages);
           setError(null);
+          loadedKeyRef.current = loadKey;
         }
       })
       .catch((error: unknown) => {

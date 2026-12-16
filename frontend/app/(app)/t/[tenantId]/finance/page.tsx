@@ -1,8 +1,17 @@
 "use client";
 
-import { useCurrentTenantMember } from "@/lib/hooks/use-current-tenant-member";
-import { use, useState, useEffect, useRef, useCallback, Suspense } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useCurrentTenantMemberState } from "@/lib/hooks/use-current-tenant-member";
+import {
+  use,
+  useState,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useCallback,
+  useMemo,
+  Suspense,
+} from "react";
+import { useSearchParams } from "next/navigation";
 import { TabTransition } from "@/components/motion/TabTransition";
 import { Button } from "@/components/members/ui/button";
 import {
@@ -15,6 +24,7 @@ import { RecurringTab } from "@/components/finance/RecurringTab";
 import { SettleTab } from "@/components/finance/SettleTab";
 import { FinanceSnapshot } from "@/components/finance/FinanceSnapshot";
 import { FinanceTabs } from "@/components/finance/FinanceTabs";
+import { useSettlementTabData } from "@/components/finance/hooks/use-settlement-tab-data";
 import type { ActivityFilter } from "@/components/finance/parts/ActivityFilterBar";
 import { PageHero } from "@/components/layouts/PageHero";
 import { HandCoins, Plus, Loader2 } from "lucide-react";
@@ -42,6 +52,7 @@ import {
 } from "@/lib/hooks/use-finance-actions";
 import { useLocale } from "@/components/members/context/locale-context";
 import { toIntlLocale } from "@/lib/i18n";
+import { replaceQuery } from "@/lib/helpers/shallow-url";
 import gsap from "gsap";
 import { whenMotionAllowed } from "@/components/motion/when-motion-allowed";
 import { D, E } from "@/lib/motion/tokens";
@@ -93,17 +104,29 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
   const { open: openQuickAction } = useQuickAction();
   const { t, locale } = useLocale();
   const intlLocale = toIntlLocale(locale);
-  const router = useRouter();
   const searchParams = useSearchParams();
   const initialTab = normalizeFinanceTab(searchParams.get("tab"));
   const cashOutIdParam = searchParams.get("cashOut");
   const initialFilter =
+    normalizeActivityFilter(searchParams.get("filter")) ?? "expenses";
+  const tabParam = normalizeFinanceTab(searchParams.get("tab"));
+  const filterParam =
     normalizeActivityFilter(searchParams.get("filter")) ?? "expenses";
 
   const [activeTab, setActiveTab] = useState(initialTab);
   const [activityFilter, setActivityFilter] =
     useState<ActivityFilter>(initialFilter);
   const [cashOutId, setCashOutId] = useState<string | null>(cashOutIdParam);
+  // Panels mount on first visit and stay mounted behind <Activity>, so
+  // returning to a tab keeps its state instead of remounting/refetching it.
+  const [visitedTabs, setVisitedTabs] = useState<ReadonlySet<FinanceTabValue>>(
+    () => new Set([initialTab]),
+  );
+  if (!visitedTabs.has(activeTab)) {
+    const next = new Set(visitedTabs);
+    next.add(activeTab);
+    setVisitedTabs(next);
+  }
 
   const [selectedTransferId, setSelectedTransferId] = useState<string | null>(
     null,
@@ -113,13 +136,11 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
   // Names are looked up across the whole roster, not the first page: a member
   // past the page boundary must not render as "Unknown member".
   const [members, setMembers] = useState<MemberResponse[]>([]);
-  const [membersLoading, setMembersLoading] = useState(true);
   const refreshMembers = useCallback(() => {
     memberApi
       .listAll(tenantId)
       .then(setMembers)
-      .catch(() => {})
-      .finally(() => setMembersLoading(false));
+      .catch(() => {});
   }, [tenantId]);
   useEffect(() => {
     refreshMembers();
@@ -176,39 +197,35 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
 
   const headerRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
-  const hasAnimated = useRef(false);
 
-  const currentMember = useCurrentTenantMember(tenantId);
+  const { member: currentMember, loading: currentMemberLoading } =
+    useCurrentTenantMemberState(tenantId);
+  const settlement = useSettlementTabData(tenantId, currentMember?.id ?? null);
 
   useEffect(() => {
     // Legacy links may point at the old split tabs (?tab=transfers, …).
     // Normalize them to the consolidated Activity view instead of leaving
     // the page with a tab selected that has no matching panel.
-    const tab = normalizeFinanceTab(searchParams.get("tab"));
-    if (tab !== activeTab) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setActiveTab(tab);
-    }
-  }, [searchParams, activeTab]);
+    //
+    // Only URL changes should drive state here. Reading `activeTab` inside
+    // this effect made a click briefly revert to the previous tab while the
+    // history.replaceState update was still settling, replaying the old
+    // panel's effects. The click handler already owns the local transition.
+    setActiveTab(tabParam);
+  }, [tabParam]);
 
   useEffect(() => {
     // `?filter=` drives the activity slice, so chart tiles and debt links can
-    // land on the exact list they describe.
-    const filter =
-      normalizeActivityFilter(searchParams.get("filter")) ?? "expenses";
-    if (filter !== activityFilter) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setActivityFilter(filter);
-    }
-  }, [searchParams, activityFilter]);
+    // land on the exact list they describe. Same stale-URL guard as the tab:
+    // a local filter click must not be clobbered by the previous query value.
+    setActivityFilter(filterParam);
+  }, [filterParam]);
 
-  const isInitialLoad = membersLoading && members.length === 0;
-
-  useEffect(() => {
-    if (isInitialLoad || hasAnimated.current) return;
+  // The shell stays mounted from the first render: swapping a full-page
+  // skeleton for the page on a fast/cached response flashed the entire view.
+  // Data regions fill in place (Snapshot placeholders, inline tab loader).
+  useLayoutEffect(() => {
     if (!headerRef.current || !contentRef.current) return;
-
-    hasAnimated.current = true;
     return whenMotionAllowed(() => {
       const ctx = gsap.context(() => {
         gsap.fromTo(
@@ -224,47 +241,59 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
       });
       return () => ctx.revert();
     });
-  }, [isInitialLoad]);
+  }, []);
 
   const onTabChange = (value: string) => {
     const tab = normalizeFinanceTab(value);
     setActiveTab(tab);
-    const params = new URLSearchParams(searchParams);
-    params.set("tab", tab);
-    router.replace(`?${params.toString()}`, { scroll: false });
+    replaceQuery((params) => {
+      params.set("tab", tab);
+    });
   };
 
   // Chart tiles and debt links open the activity slice they describe.
   const onActivityFilterChange = (filter: ActivityFilter) => {
     setActiveTab("activity");
     setActivityFilter(filter);
-    const params = new URLSearchParams(searchParams);
-    params.set("tab", "activity");
-    params.set("filter", filter);
-    router.replace(`?${params.toString()}`, { scroll: false });
+    replaceQuery((params) => {
+      params.set("tab", "activity");
+      params.set("filter", filter);
+    });
   };
 
   const openCashOut = (id: string) => {
     setCashOutId(id);
-    const params = new URLSearchParams(searchParams);
-    params.set("cashOut", id);
-    router.replace(`?${params.toString()}`, { scroll: false });
+    replaceQuery((params) => {
+      params.set("cashOut", id);
+    });
   };
 
   const closeCashOut = () => {
     setCashOutId(null);
-    const params = new URLSearchParams(searchParams);
-    params.delete("cashOut");
-    const qs = params.toString();
-    router.replace(qs ? `?${qs}` : window.location.pathname, { scroll: false });
+    replaceQuery((params) => {
+      params.delete("cashOut");
+    });
   };
 
+  const refreshTransfers = transfers.refresh;
+  const refreshPayments = payments.refresh;
+  const refreshActivities = activities.refresh;
+  const refreshExpenses = expenses.refresh;
   const refreshAll = useCallback(() => {
-    transfers.refresh();
-    payments.refresh();
-    activities.refresh();
-    expenses.refresh();
-  }, [transfers, payments, activities, expenses]);
+    refreshTransfers();
+    refreshPayments();
+    refreshActivities();
+    refreshExpenses();
+  }, [refreshTransfers, refreshPayments, refreshActivities, refreshExpenses]);
+
+  const financeTabs = useMemo(
+    () => [
+      { value: "activity", label: t("finance.tabs.activity") },
+      { value: "recurring", label: t("finance.tabs.recurring") },
+      { value: "settle", label: t("finance.tabs.settle") },
+    ],
+    [t],
+  );
 
   const {
     isProcessing,
@@ -345,34 +374,6 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
     },
   };
 
-  if (isInitialLoad) {
-    return (
-      <div className="space-y-6 pb-20">
-        <div className="rounded-2xl border border-border/70 bg-card p-6">
-          <div className="h-7 w-40 animate-pulse rounded bg-muted" />
-          <div className="mt-2 h-4 w-64 animate-pulse rounded bg-muted" />
-        </div>
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-          {[0, 1, 2, 3].map((i) => (
-            <div
-              key={i}
-              className="h-28 animate-pulse rounded-xl bg-muted/60"
-            />
-          ))}
-        </div>
-        <div className="h-10 w-72 animate-pulse rounded-lg bg-muted" />
-        <div className="space-y-3">
-          {[0, 1, 2, 3, 4].map((i) => (
-            <div
-              key={i}
-              className="h-24 animate-pulse rounded-xl bg-muted/60"
-            />
-          ))}
-        </div>
-      </div>
-    );
-  }
-
   return (
     <div className="space-y-5 pb-20">
       <div ref={headerRef}>
@@ -408,6 +409,10 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
       <FinanceSnapshot
         tenantId={tenantId}
         currentMemberId={currentMember?.id ?? null}
+        pairs={settlement.pairs}
+        batches={settlement.batches}
+        settlementsFailed={settlement.failed}
+        onRefreshSettlements={settlement.refresh}
         onOpenSettle={() => onTabChange("settle")}
         onOpenExpenses={() => onActivityFilterChange("expenses")}
       />
@@ -428,17 +433,13 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
           </div>
           <FinanceTabs
             activeTab={activeTab}
-            tabs={[
-              { value: "activity", label: t("finance.tabs.activity") },
-              { value: "recurring", label: t("finance.tabs.recurring") },
-              { value: "settle", label: t("finance.tabs.settle") },
-            ]}
+            tabs={financeTabs}
             onTabChange={onTabChange}
           />
         </div>
 
-        {activeTab === "activity" && (
-          <TabTransition tabKey="activity" direction="forward">
+        {visitedTabs.has("activity") && (
+          <TabTransition tabKey="activity" active={activeTab === "activity"}>
             <ActivityTab
               s={tabState}
               filter={activityFilter}
@@ -447,15 +448,24 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
           </TabTransition>
         )}
 
-        {activeTab === "recurring" && (
-          <TabTransition tabKey="recurring" direction="forward">
+        {visitedTabs.has("recurring") && (
+          <TabTransition tabKey="recurring" active={activeTab === "recurring"}>
             <RecurringTab tenantId={tenantId} />
           </TabTransition>
         )}
 
-        {activeTab === "settle" && (
-          <TabTransition tabKey="settle" direction="forward">
-            <SettleTab tenantId={tenantId} />
+        {visitedTabs.has("settle") && (
+          <TabTransition tabKey="settle" active={activeTab === "settle"}>
+            <SettleTab
+              tenantId={tenantId}
+              members={members}
+              currentMember={currentMember}
+              pairs={settlement.pairs}
+              batches={settlement.batches}
+              loading={currentMemberLoading || settlement.loading}
+              failed={settlement.failed}
+              onRefreshSettlements={settlement.refresh}
+            />
           </TabTransition>
         )}
       </section>

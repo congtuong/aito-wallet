@@ -57,10 +57,15 @@ export function RecurringTab({ tenantId }: RecurringTabProps) {
       )
       .catch(() => {});
   }, [tenantId]);
+  const countsTenantRef = useRef<string | null>(null);
 
   useEffect(() => {
+    // Activity reconnects effects when this hidden tab becomes visible again;
+    // only fetch counts once per tenant (or after an explicit data refresh).
+    if (countsTenantRef.current === tenantId) return;
+    countsTenantRef.current = tenantId;
     refreshCounts();
-  }, [refreshCounts]);
+  }, [refreshCounts, tenantId]);
   useDataRefresh(refreshCounts);
 
   const pausedCount = Math.max(0, counts.total - counts.active);

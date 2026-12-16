@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useState } from "react";
+import React, { createContext, useCallback, useContext, useMemo, useState } from "react";
 
 export type ActionType = "none" | "expense" | "member" | "topup";
 
@@ -17,16 +17,21 @@ export function QuickActionProvider({ children }: { children: React.ReactNode })
   const [isOpen, setIsOpen] = useState(false);
   const [activeType, setActiveType] = useState<ActionType>("none");
 
-  const open = (type: ActionType = "none") => {
+  const open = useCallback((type: ActionType = "none") => {
     setActiveType(type);
     setIsOpen(true);
-  };
-  const close = () => {
+  }, []);
+  const close = useCallback(() => {
     setIsOpen(false);
-  };
+  }, []);
+
+  const value = useMemo(
+    () => ({ isOpen, activeType, open, close }),
+    [isOpen, activeType, open, close],
+  );
 
   return (
-    <QuickActionContext.Provider value={{ isOpen, activeType, open, close }}>
+    <QuickActionContext.Provider value={value}>
       {children}
     </QuickActionContext.Provider>
   );

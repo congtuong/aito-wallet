@@ -1,7 +1,7 @@
 "use client";
 
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useLocale } from "@/components/members/context/locale-context";
+import { replaceQuery } from "@/lib/helpers/shallow-url";
 
 export type MemberFilter = "all" | "members" | "archived";
 
@@ -31,20 +31,16 @@ interface Props {
 // default state stays clean.
 export function MemberListToolbar({ value, onChange }: Props) {
   const { t } = useLocale();
-  const router = useRouter();
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
 
   const handleClick = (next: MemberFilter) => {
     onChange(next);
-    const params = new URLSearchParams(searchParams?.toString() ?? "");
-    if (next === "all") {
-      params.delete("filter");
-    } else {
-      params.set("filter", next);
-    }
-    const qs = params.toString();
-    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+    replaceQuery((params) => {
+      if (next === "all") {
+        params.delete("filter");
+      } else {
+        params.set("filter", next);
+      }
+    });
   };
 
   return (

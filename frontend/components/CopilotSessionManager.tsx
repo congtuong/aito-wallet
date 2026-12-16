@@ -1,6 +1,6 @@
 'use client'
 
-import React from 'react'
+import React, { useEffect } from 'react'
 import { Plus, MessageSquare, Clock, ChevronRight } from 'lucide-react'
 import { useCopilotSession } from '@/lib/context/copilot-session-context'
 import { Button } from '@/components/members/ui/button'
@@ -13,7 +13,14 @@ interface CopilotSessionManagerProps {
 }
 
 export function CopilotSessionManager({ tenantId, onSelect }: CopilotSessionManagerProps) {
-  const { sessionId, setSessionId, sessions, loading, createNewSession } = useCopilotSession()
+  const { sessionId, setSessionId, sessions, loading, refreshSessions, createNewSession } =
+    useCopilotSession()
+
+  // Only the history sheet needs the session list; fetching it from the app
+  // shell made every page mount an extra request nobody had asked for.
+  useEffect(() => {
+    void refreshSessions()
+  }, [refreshSessions])
 
   const handleNewSession = async () => {
     if (!tenantId) return

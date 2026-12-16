@@ -1,13 +1,9 @@
 "use client";
 
-import { useCurrentTenantMember } from "@/lib/hooks/use-current-tenant-member";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import gsap from "gsap";
+import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { useLocale } from "@/components/members/context/locale-context";
-import { E } from "@/lib/motion/tokens";
-import { whenMotionAllowed } from "@/components/motion/when-motion-allowed";
-import { memberApi, settlementApi } from "@/lib/api";
+import { settlementApi } from "@/lib/api";
 import {
   SettleBatchList,
   type SettleBatchFilter,
@@ -25,7 +21,20 @@ import type { MemberResponse } from "@/components/members/types/member";
 
 interface SettleTabProps {
   tenantId: string;
+  /** Roster fetched by the finance page; avoids a duplicate listAll call. */
+  members: MemberResponse[];
+  /** Current member fetched by the finance page; avoids a duplicate me/getById chain. */
+  currentMember: MemberResponse | null;
+  /** Shared settlement data owned by the finance page, ready before first tab visit. */
+  pairs: NetDebtPair[] | null;
+  batches: SettlementBatchResponse[] | null;
+  loading?: boolean;
+  failed?: boolean;
+  onRefreshSettlements: () => void;
 }
+
+const EMPTY_PAIRS: NetDebtPair[] = [];
+const EMPTY_BATCHES: SettlementBatchResponse[] = [];
 
 function resolveMemberName(
   members: MemberResponse[],
@@ -51,16 +60,17 @@ function bulkCreateSuccessMessage(
 //
 // Each panel is one screenful max; primary action lives in its own panel
 // header so the user always knows what to do next.
-export function SettleTab({ tenantId }: SettleTabProps) {
+export function SettleTab({
+  tenantId,
+  members,
+  currentMember,
+  pairs: simplifiedDebts,
+  batches: settlementBatches,
+  loading = false,
+  failed = false,
+  onRefreshSettlements,
+}: SettleTabProps) {
   const { t } = useLocale();
-  const containerRef = useRef<HTMLDivElement>(null);
-
-  const [members, setMembers] = useState<MemberResponse[]>([]);
-
-  const [simplifiedDebts, setSimplifiedDebts] = useState<NetDebtPair[]>([]);
-  const [settlementBatches, setSettlementBatches] = useState<
-    SettlementBatchResponse[]
-  >([]);
 
   const [settlementTarget, setSettlementTarget] = useState<DebtPair | null>(
     null,
@@ -72,42 +82,18 @@ export function SettleTab({ tenantId }: SettleTabProps) {
   const [isViewBatchModalOpen, setIsViewBatchModalOpen] = useState(false);
   const [isBulkCreating, setIsBulkCreating] = useState(false);
 
-  useEffect(() => {
-    memberApi
-      .listAll(tenantId)
-      .then((res) => setMembers(res))
-      .catch((err) => console.error(err));
-  }, [tenantId]);
-
-  const currentMember = useCurrentTenantMember(tenantId);
-
-  const refreshSettlementBatches = useCallback(() => {
-    settlementApi
-      .list(tenantId, undefined, "participant")
-      .then((data) => setSettlementBatches(data))
-      .catch(() => {});
-  }, [tenantId]);
-
-  const refreshSimplifiedDebts = useCallback(() => {
-    settlementApi
-      .simplified(tenantId)
-      .then((data) => setSimplifiedDebts(data))
-      .catch(() => {});
-  }, [tenantId]);
-
-  useEffect(() => {
-    if (currentMember) {
-      refreshSettlementBatches();
-      refreshSimplifiedDebts();
-    }
-  }, [currentMember, refreshSettlementBatches, refreshSimplifiedDebts]);
+  const showLoading = loading;
+  const pairsReady = simplifiedDebts !== null;
+  const batchesReady = settlementBatches !== null;
+  const debtPairs = simplifiedDebts ?? EMPTY_PAIRS;
+  const batchRows = settlementBatches ?? EMPTY_BATCHES;
 
   // Both panels read the same pairwise net result. Showing gross transfers on
   // one side would say "you owe B 20k" while the other says "B owes you 40k"
   // for the same pair — the two debts cancel and only the net is payable.
   const owedByYou = useMemo(
-    () => simplifiedDebts.filter((p) => p.from_member_id === currentMember?.id),
-    [simplifiedDebts, currentMember?.id],
+    () => debtPairs.filter((p) => p.from_member_id === currentMember?.id),
+    [debtPairs, currentMember?.id],
   );
   const owedByYouTotal = useMemo(
     () => owedByYou.reduce((acc, p) => acc + p.net_amount, 0),
@@ -115,8 +101,8 @@ export function SettleTab({ tenantId }: SettleTabProps) {
   );
 
   const owedToYou = useMemo(
-    () => simplifiedDebts.filter((p) => p.to_member_id === currentMember?.id),
-    [simplifiedDebts, currentMember?.id],
+    () => debtPairs.filter((p) => p.to_member_id === currentMember?.id),
+    [debtPairs, currentMember?.id],
   );
   const owedToYouTotal = useMemo(
     () => owedToYou.reduce((acc, p) => acc + p.net_amount, 0),
@@ -126,15 +112,15 @@ export function SettleTab({ tenantId }: SettleTabProps) {
   // Batches split into active vs completed for the bottom row.
   const [batchFilter, setBatchFilter] = useState<SettleBatchFilter>("active");
   const filteredBatches = useMemo(() => {
-    return settlementBatches.filter((b) =>
+    return batchRows.filter((b) =>
       batchFilter === "active" ? b.status === "pending" : b.status !== "pending",
     );
-  }, [settlementBatches, batchFilter]);
+  }, [batchRows, batchFilter]);
   const activeCount = useMemo(
-    () => settlementBatches.filter((b) => b.status === "pending").length,
-    [settlementBatches],
+    () => batchRows.filter((b) => b.status === "pending").length,
+    [batchRows],
   );
-  const doneCount = settlementBatches.length - activeCount;
+  const doneCount = batchRows.length - activeCount;
 
   const handleBulkCreate = async (scope: "self" | "tenant") => {
     setIsBulkCreating(true);
@@ -142,8 +128,7 @@ export function SettleTab({ tenantId }: SettleTabProps) {
       const batches = await settlementApi.bulkCreate(tenantId, { scope });
       toast.success(bulkCreateSuccessMessage(scope, t));
       if (batches.length > 0) {
-        refreshSettlementBatches();
-        refreshSimplifiedDebts();
+        onRefreshSettlements();
       }
     } catch (error) {
       console.error(error);
@@ -152,36 +137,6 @@ export function SettleTab({ tenantId }: SettleTabProps) {
       setIsBulkCreating(false);
     }
   };
-
-  const hasAnimated = useRef(false);
-  useEffect(() => whenMotionAllowed(() => {
-    if (hasAnimated.current || !currentMember) return;
-    if (!containerRef.current) return;
-    hasAnimated.current = true;
-    const ctx = gsap.context(() => {
-      gsap.from(".animate-summary", {
-        y: 20,
-        opacity: 0,
-        duration: 0.6,
-        ease: E.expo,
-      });
-      gsap.from(".animate-panel", {
-        y: 20,
-        opacity: 0,
-        duration: 0.6,
-        delay: 0.15,
-        ease: E.expo,
-      });
-      gsap.from(".animate-batches", {
-        y: 20,
-        opacity: 0,
-        duration: 0.6,
-        delay: 0.3,
-        ease: E.expo,
-      });
-    }, containerRef);
-    return () => ctx.revert();
-  }), [currentMember]);
 
   const resolveName = (id: string) => resolveMemberName(members, id, t);
 
@@ -220,17 +175,16 @@ export function SettleTab({ tenantId }: SettleTabProps) {
   }));
 
   const handleSettlementSuccess = () => {
-    refreshSettlementBatches();
-    refreshSimplifiedDebts();
+    onRefreshSettlements();
   };
 
   return (
-    <div ref={containerRef} className="space-y-4">
+    <div className="space-y-4">
       <SettleTabHeader
         t={t}
         title={t("settle.title")}
         subtitle={t("settle.subtitle")}
-        hasDebts={simplifiedDebts.length > 0}
+        hasDebts={pairsReady && debtPairs.length > 0}
         hasCurrentMember={!!currentMember}
         role={currentMember?.role}
         isBulkCreating={isBulkCreating}
@@ -238,53 +192,102 @@ export function SettleTab({ tenantId }: SettleTabProps) {
         onSettleTenant={() => handleBulkCreate("tenant")}
       />
 
-      {/* Side-by-side panels */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {/* Panel 1: BẠN NỚ */}
-        <SettleDebtPanel
-          title={t("settle.panel.youOwe")}
-          subtitle={t("settle.panel.youOweSubtitle")}
-          tone="destructive"
-          total={owedByYouTotal}
-          emptyTitle={t("settle.panel.youOweEmpty")}
-          emptyBody={t("settle.panel.youOweEmptyBody")}
-          items={owedByYouItems}
-        />
+      {showLoading ? (
+        <div className="space-y-4" aria-busy="true">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div className="h-64 animate-pulse rounded-xl bg-muted/60" />
+            <div className="h-64 animate-pulse rounded-xl bg-muted/60" />
+          </div>
+          <div className="h-24 animate-pulse rounded-xl bg-muted/60" />
+          <div className="h-48 animate-pulse rounded-xl bg-muted/60" />
+        </div>
+      ) : (
+        <>
+          {failed && (
+            <div
+              role="alert"
+              className="flex items-center justify-between gap-3 rounded-lg border border-signal-warning/40 bg-signal-warning/10 px-3 py-2 text-xs"
+            >
+              <span>{t("settle.loadError")}</span>
+              <button
+                type="button"
+                onClick={onRefreshSettlements}
+                className="shrink-0 font-medium text-primary hover:underline"
+              >
+                {t("app.error.retry")}
+              </button>
+            </div>
+          )}
 
-        {/* Panel 2: ĐƯỢC NHẬN */}
-        <SettleDebtPanel
-          title={t("settle.panel.owedToYou")}
-          subtitle={t("settle.panel.owedToYouSubtitle")}
-          tone="emerald"
-          total={owedToYouTotal}
-          emptyTitle={t("settle.panel.owedToYouEmpty")}
-          emptyBody={t("settle.panel.owedToYouEmptyBody")}
-          items={owedToYouItems}
-        />
-      </div>
+          {/* Side-by-side panels */}
+          {pairsReady ? (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {/* Panel 1: BẠN NỢ */}
+              <SettleDebtPanel
+                title={t("settle.panel.youOwe")}
+                subtitle={t("settle.panel.youOweSubtitle")}
+                tone="destructive"
+                total={owedByYouTotal}
+                emptyTitle={t("settle.panel.youOweEmpty")}
+                emptyBody={t("settle.panel.youOweEmptyBody")}
+                items={owedByYouItems}
+              />
 
-      {/* Metric strip — kept compact, not as the focus */}
-      <SettleMetricStrip
-        t={t}
-        remainingDebt={owedByYouTotal}
-        credit={owedToYouTotal}
-        openBatches={activeCount}
-      />
+              {/* Panel 2: ĐƯỢC NHẬN */}
+              <SettleDebtPanel
+                title={t("settle.panel.owedToYou")}
+                subtitle={t("settle.panel.owedToYouSubtitle")}
+                tone="emerald"
+                total={owedToYouTotal}
+                emptyTitle={t("settle.panel.owedToYouEmpty")}
+                emptyBody={t("settle.panel.owedToYouEmptyBody")}
+                items={owedToYouItems}
+              />
+            </div>
+          ) : (
+            <div
+              role="status"
+              className="rounded-xl border border-border bg-card p-6 text-sm text-muted-foreground"
+            >
+              {t("settle.balancesUnavailable")}
+            </div>
+          )}
 
-      {/* Active / Done batches */}
-      <SettleBatchList
-        t={t}
-        batches={filteredBatches}
-        filter={batchFilter}
-        activeCount={activeCount}
-        doneCount={doneCount}
-        resolveMemberName={resolveName}
-        onFilterChange={setBatchFilter}
-        onViewBatch={(batch) => {
-          setViewBatch(batch);
-          setIsViewBatchModalOpen(true);
-        }}
-      />
+          {/* Metric strip — kept compact, not as the focus */}
+          {pairsReady && batchesReady && (
+            <SettleMetricStrip
+              t={t}
+              remainingDebt={owedByYouTotal}
+              credit={owedToYouTotal}
+              openBatches={activeCount}
+            />
+          )}
+
+          {/* Active / Done batches */}
+          {batchesReady ? (
+            <SettleBatchList
+              t={t}
+              batches={filteredBatches}
+              filter={batchFilter}
+              activeCount={activeCount}
+              doneCount={doneCount}
+              resolveMemberName={resolveName}
+              onFilterChange={setBatchFilter}
+              onViewBatch={(batch) => {
+                setViewBatch(batch);
+                setIsViewBatchModalOpen(true);
+              }}
+            />
+          ) : (
+            <div
+              role="status"
+              className="rounded-xl border border-border bg-card p-6 text-sm text-muted-foreground"
+            >
+              {t("settle.batchesUnavailable")}
+            </div>
+          )}
+        </>
+      )}
 
       {/* Modals */}
       <SettleSettlementDialog

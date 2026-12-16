@@ -169,3 +169,82 @@ def test_an_image_turn_gets_the_expense_write_tools() -> None:
 
     assert route.module == "module-expense"
     assert "create_expense" in route.tools
+
+
+def test_the_cache_key_separates_two_surfaces_of_the_same_module():
+    """Same leading module, different tools/rules: two agents, not one."""
+    from courtpay_agents.agent.agui_factory import _cache_key
+
+    narrow = {"session_id": "s1", "telegram_chat_id": None, "user_id": "u1", "module": "module-event"}
+    event_only = _cache_key(**narrow, tools=("list_events", "create_event"), rules="event rules")
+    event_and_debt = _cache_key(
+        **narrow,
+        tools=("list_events", "create_event", "get_pairwise_debts"),
+        rules="event rules\n\ndebt rules",
+    )
+
+    assert event_only != event_and_debt
+    assert event_only == _cache_key(**narrow, tools=("list_events", "create_event"), rules="event rules")
+
+
+@pytest.mark.asyncio
+async def test_two_turns_of_one_session_with_different_surfaces_build_twice() -> None:
+    """The 5-minute cache must not hand a narrow event agent to a wider turn."""
+    from courtpay_agents.agent import agui_factory as factory
+    from courtpay_agents.agent.routing import Route
+
+    factory._AGENT_CACHE.clear()
+    current_user = AuthUser(user_id=str(uuid.uuid4()), phone="", access_token="token")
+    run_input = _make_run_input({"tenant_id": "tenant-123"})
+    membership = {"member_id": uuid.uuid4()}
+    fake_db = AsyncMock()
+    fake_session = Mock()
+    fake_session.id = uuid.uuid4()
+
+    class FakeSessionMaker:
+        async def __aenter__(self):
+            return fake_db
+
+        async def __aexit__(self, exc_type, exc, tb):
+            return None
+
+    narrow = Route(
+        module="module-event",
+        tools=("list_events",),
+        rules="event rules",
+        confidence="high",
+    )
+    wide = Route(
+        module="module-event",
+        tools=("list_events", "list_recurring", "get_pairwise_debts"),
+        rules="event rules\n\nmulti",
+        confidence="multi",
+    )
+    built: list[Route] = []
+
+    async def fake_create_agent(**kwargs):
+        built.append(kwargs["route"])
+        return Mock()
+
+    with patch(
+        "courtpay_agents.agent.agui_factory.async_session_maker",
+        return_value=FakeSessionMaker(),
+    ), patch(
+        "courtpay_agents.agent.agui_factory.verify_tenant_member",
+        AsyncMock(return_value=membership),
+    ), patch(
+        "courtpay_agents.agent.agui_factory.get_or_create_session",
+        AsyncMock(return_value=fake_session),
+    ), patch(
+        "courtpay_agents.agent.agui_factory._resolve_route_for_session",
+        Mock(side_effect=[narrow, wide]),
+    ), patch(
+        "courtpay_agents.agent.agui_factory.create_agent",
+        AsyncMock(side_effect=fake_create_agent),
+    ) as mock_create:
+        await factory.create_agui_agent(current_user, _make_request(), run_input)
+        await factory.create_agui_agent(current_user, _make_request(), run_input)
+
+    assert mock_create.await_count == 2
+    assert [route.tools for route in built] == [narrow.tools, wide.tools]
+    factory._AGENT_CACHE.clear()

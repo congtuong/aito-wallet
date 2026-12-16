@@ -51,8 +51,8 @@ def test_a_missing_tool_call_fails():
 
 
 def test_must_call_any_accepts_one_of_the_group():
-    turn = Turn(user_msg="hi", must_call_any=["get_debt_pairs", "get_debts"])
-    assert code_grade(_eval(turn), _trial(["get_debts"])).status == PASS
+    turn = Turn(user_msg="hi", must_call_any=["get_pairwise_debts", "get_my_debts_by_creditor"])
+    assert code_grade(_eval(turn), _trial(["get_pairwise_debts"])).status == PASS
     assert code_grade(_eval(turn), _trial(["list_members"])).status == FAIL
 
 

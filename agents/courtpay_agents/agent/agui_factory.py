@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import logging
 import time
 import uuid
@@ -52,15 +53,21 @@ def _cache_key(
     telegram_chat_id: str | None,
     user_id: str | None,
     module: str | None,
+    tools: tuple[str, ...] = (),
+    rules: str = "",
 ) -> tuple:
-    # The module is part of the key: the agent exposes only the tools of
-    # the routed module, so a turn that routes elsewhere needs its own
-    # agent instance.
+    # The *effective surface* is part of the key, not just the module. A
+    # multi-module question ("sự kiện sắp tới và ai đang nợ?") routes to the
+    # same leading module as an event-only turn but exposes more tools and
+    # merged rules; keying by module alone reused the narrow agent for five
+    # minutes and the answer lost the debt half of the question.
     return (
         session_id,
         telegram_chat_id or "",
         user_id or "",
         module or "",
+        tuple(tools),
+        hashlib.sha256(rules.encode("utf-8")).hexdigest()[:16],
         settings.LLM_PROVIDER,
         settings.LLM_MODEL,
         settings.MCP_URL,
@@ -296,6 +303,8 @@ async def create_agui_agent(
             telegram_chat_id=telegram_chat_id,
             user_id=user_id,
             module=route.module,
+            tools=route.tools,
+            rules=route.rules,
         )
 
         now = time.monotonic()

@@ -58,7 +58,7 @@ class Turn:
     user_msg: str
     must_call: list[str] = field(default_factory=list)
     # At least one of these tools has to be called (per scenario). Use it
-    # when several tools are correct, e.g. get_debt_pairs OR get_debts.
+    # when several tools are correct, e.g. get_pairwise_debts OR get_my_debts_by_creditor.
     must_call_any: list[str] = field(default_factory=list)
     must_call_in_order: bool = True
     forbid: list[str] = field(default_factory=list)

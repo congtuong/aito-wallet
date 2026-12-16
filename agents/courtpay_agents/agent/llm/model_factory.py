@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
+from dataclasses import replace
 from typing import Any
 
 from agno.models.litellm.chat import LiteLLM
@@ -13,6 +17,12 @@ _TOP_LEVEL_FIELDS = frozenset({"api_key", "api_base"})
 # Never forwarded: the model id (the Agno model slot) and the deployment name
 # (used to build the Azure model id, not a completion kwarg).
 _IGNORED_FIELDS = frozenset({"model", "deployment"})
+# An offline harness may rotate provider credentials per attempt (a free-tier
+# key has a daily quota). The override is a ContextVar so a concurrent task's
+# key never leaks into another task's request, and it is unset on the chat
+# path: BYOK stays the only key source there.
+_api_key_override: ContextVar[str | None] = ContextVar("llm_api_key_override", default=None)
+
 # Names stored by the pre-catalog rows; the runtime fields use LiteLLM's names.
 _LEGACY_ALIASES = {
     "service_account_json": "vertex_credentials",
@@ -72,10 +82,26 @@ def _request_params(config: UserLLMConfig) -> dict[str, Any]:
     return params
 
 
+@contextmanager
+def api_key_override(key: str | None) -> Iterator[None]:
+    """Use ``key`` for gemini models built inside this block."""
+    token = _api_key_override.set(key)
+    try:
+        yield
+    finally:
+        _api_key_override.reset(token)
+
+
 class LiteLLMModelFactory:
     """Build the Agno model through LiteLLM's single adapter."""
 
     def build(self, config: UserLLMConfig) -> LiteLLM:
+        override = _api_key_override.get()
+        if override and config.provider == "gemini":
+            config = replace(
+                config,
+                credentials={**config.credentials, "api_key": override},
+            )
         params = _request_params(config)
         return LiteLLM(
             id=normalise_model_id(config),

@@ -110,7 +110,10 @@ def _engram_run_data(
     """The payload handed to the engram ingest."""
     return {
         "user_intent": reflection.get("user_intent") or "",
-        "tool_calls": tool_summary,
+        # EngramBuilder reads `tools_called`; under any other key the tool
+        # sequence was silently dropped and every stored episode said "no
+        # tools", which is also what "Similar past" showed the model.
+        "tools_called": tool_summary,
         "final_response": reflection.get("final_response") or "",
         "success": reflection.get("success", True),
         "session_id": str(reflection.get("session_id") or ""),

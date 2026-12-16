@@ -50,8 +50,8 @@ export const COPILOT_ACTIONS: CentralizedCopilotAction[] = [
     render: (props) => <ReportRenderer title="Overview Report" {...props} />,
   },
   {
-    name: 'get_debts',
-    description: "View simplified debt report",
+    name: 'get_pairwise_debts',
+    description: "View pairwise net debt report",
     available: 'remote',
     parameters: [],
     render: (props) => <ReportRenderer title="Debt Report" {...props} />,

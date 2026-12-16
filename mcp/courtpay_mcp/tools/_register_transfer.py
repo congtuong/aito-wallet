@@ -4,7 +4,8 @@ The MCP server owns the tool signature and docstring; the
 implementation lives in ``courtpay_mcp.tools.transfer_tools``.
 """
 
-from courtpay_mcp.server import current_db, mcp
+from courtpay_mcp.server import current_db
+from courtpay_mcp.tools._registration import mcp_tool
 from courtpay_mcp.tenant_context import get_member_id, get_tenant_id
 from courtpay_mcp.tools import transfer_tools
 
@@ -12,7 +13,7 @@ from courtpay_mcp.tools import transfer_tools
 
 
 
-@mcp.tool()
+@mcp_tool
 async def create_transfer(
     from_name: str,
     to_name: str,
@@ -50,7 +51,7 @@ async def create_transfer(
         )
 
 
-@mcp.tool()
+@mcp_tool
 async def update_transfer(
     transfer_id: str,
     amount: int | None = None,
@@ -82,7 +83,7 @@ async def update_transfer(
         )
 
 
-@mcp.tool()
+@mcp_tool
 async def list_transfers(
     status: str | None = None,
     from_name: str | None = None,
@@ -103,7 +104,7 @@ async def list_transfers(
         return await transfer_tools.list_transfers(db, tenant_id, status, from_name, to_name)
 
 
-@mcp.tool()
+@mcp_tool
 async def delete_transfer(transfer_id: str) -> dict:
     """Delete a transfer and recalculate affected member balances.
 
@@ -125,19 +126,21 @@ async def delete_transfer(transfer_id: str) -> dict:
         return await transfer_tools.delete_transfer(db, tenant_id, transfer_id, requester_member_id=member_id)
 
 
-@mcp.tool()
-async def get_debt_summary() -> dict:
-    """Get an aggregated debt summary for the group.
+@mcp_tool
+async def get_open_transfers_by_status() -> dict:
+    """Open transfer amounts per status for the whole tenant.
 
-    Shows counts and totals for pending and in-progress settlement transfers.
-    Use before generate_bank_transfer_qr to show users what's owed.
+    Counts and left-over amounts of pending, progressing and partially_paid
+    transfers, summed per status. Per-transfer gross: a pair with transfers in
+    both directions appears twice here and netted once in get_pairwise_debts().
 
     Returns:
         Structured dict: {success, message, data: {pending: {count, total},
-        progressing: {count, total}, total_owed}}.
+        progressing: {count, total}, partially_paid: {count, total},
+        total_open}}.
 
-    Also see: get_debts() for simplified who-owes-whom relationships.
+    Also see: get_pairwise_debts() for who owes whom (pairwise net).
     """
     tenant_id = get_tenant_id()
     async with current_db() as db:
-        return await transfer_tools.get_debt_summary(db, tenant_id)
+        return await transfer_tools.get_open_transfers_by_status(db, tenant_id)

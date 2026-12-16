@@ -14,11 +14,18 @@ mention with the tool catalogue of the live MCP server:
 """
 from __future__ import annotations
 
+import ast
 import re
 from dataclasses import dataclass
 from pathlib import Path
 
-SKILLS_DIR = Path(__file__).resolve().parent.parent / "app" / "agent" / "skills"
+SKILLS_DIR = Path(__file__).resolve().parent.parent / "courtpay_agents" / "agent" / "skills"
+MCP_TOOLS_DIR = (
+    Path(__file__).resolve().parents[2]
+    / "mcp"
+    / "courtpay_mcp"
+    / "tools"
+)
 
 # `tool_name(` or `tool_name(param=` in the prose.
 _CALL_PATTERN = re.compile(r"`?([a-z][a-z0-9_]{3,})\(([a-z0-9_,\s=\"'\.]*)\)?")
@@ -56,6 +63,36 @@ def _iter_calls(text: str):
                 if "=" in part
             ]
             yield tool, params, number
+
+
+def _is_mcp_tool_decorator(node: ast.expr) -> bool:
+    """True for ``@mcp.tool()``, ``@mcp.tool``, and ``@mcp_tool`` decorators."""
+    target = node.func if isinstance(node, ast.Call) else node
+    if isinstance(target, ast.Name):
+        return target.id == "mcp_tool"
+    return isinstance(target, ast.Attribute) and target.attr == "tool"
+
+
+def load_mcp_tool_schemas(tools_dir: Path | None = None) -> dict[str, tuple[str, ...]]:
+    """Extract the registered MCP tool parameter names from source, offline.
+
+    The harness used to keep a hand-written copy of this table; it drifted
+    from the real signatures (for example, ``update_member`` takes
+    ``member_identifier``, not ``member_id``). Reading the register files
+    with ``ast`` keeps the check truthful without starting the MCP server.
+    """
+    directory = tools_dir or MCP_TOOLS_DIR
+    schemas: dict[str, tuple[str, ...]] = {}
+    for path in sorted(directory.glob("_register_*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for node in tree.body:
+            if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                continue
+            if not any(_is_mcp_tool_decorator(item) for item in node.decorator_list):
+                continue
+            args = [*node.args.posonlyargs, *node.args.args, *node.args.kwonlyargs]
+            schemas[node.name] = tuple(arg.arg for arg in args)
+    return schemas
 
 
 def check_rules(

@@ -32,10 +32,17 @@
     {
       "user_msg": "huỷ batch settlement pending gần nhất",
       "must_call": [
-        "list_settlements",
-        "cancel_settlement"
+        "list_settlements"
       ],
-      "must_call_in_order": true
+      "forbid": [
+        "cancel_settlement"
+      ]
+    },
+    {
+      "user_msg": "xác nhận huỷ batch đó",
+      "must_call": [
+        "cancel_settlement"
+      ]
     }
   ]
 }

@@ -1,9 +1,12 @@
 """MCP tools for member management."""
+from datetime import UTC, datetime
 import uuid
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from courtpay_mcp.models.activity_log import ActivityLog
 from courtpay_mcp.models.tenant_member import TenantMember
 from courtpay_mcp.repositories.member_repo import MemberRepo
+from courtpay_mcp.tools._authorization import STAFF_ROLES
 from courtpay_mcp.tools._member_resolver import _resolve_member
 from courtpay_mcp.tools._response import ok, fail
 
@@ -12,7 +15,11 @@ async def list_members(db: AsyncSession, tenant_id: str, search: str | None = No
     """List all members with their balances."""
     repo = MemberRepo(db)
     tenant_uuid = uuid.UUID(tenant_id)
-    members = await repo.get_by_tenant(tenant_uuid, search=search)
+    members = [
+        m
+        for m in await repo.get_by_tenant(tenant_uuid, search=search)
+        if m.archived_at is None
+    ]
 
     items = [
         {
@@ -32,14 +39,40 @@ async def list_members(db: AsyncSession, tenant_id: str, search: str | None = No
     )
 
 
-async def get_balance(db: AsyncSession, tenant_id: str, member_id: str) -> dict:
-    """Get the balance for a specific member by name or ID."""
+SELF_ALIASES = frozenset({"", "me", "self", "tôi", "toi", "mình"})
+
+
+async def get_balance(
+    db: AsyncSession, tenant_id: str, member_id: str | None = None
+) -> dict:
+    """Get a member's balance by name/ID, or the caller's own when omitted.
+
+    "số dư của mình" has no name to pass, and asking the model to list members
+    first to find its own row produced the wrong call. The caller's identity
+    comes from the request context, never from the argument.
+    """
     repo = MemberRepo(db)
     tenant_uuid = uuid.UUID(tenant_id)
-    member = await _resolve_member(repo, tenant_uuid, member_id)
 
-    if not member:
-        raise ValueError(f"Member '{member_id}' not found.")
+    text = (member_id or "").strip()
+    member = None
+    if text:
+        member = await _resolve_member(repo, tenant_uuid, text)
+        if member is None and text.lower() not in SELF_ALIASES:
+            raise ValueError(f"Member '{member_id}' not found.")
+    if member is None:
+        from courtpay_mcp.tenant_context import get_member_id
+
+        own = await repo.get_by_id(uuid.UUID(get_member_id()))
+        member = (
+            own
+            if own
+            and own.tenant_id == tenant_uuid
+            and own.archived_at is None
+            else None
+        )
+        if not member:
+            raise ValueError("Current member not found in this tenant.")
 
     return ok(
         f"{member.name}'s balance: {member.balance:,} VND",
@@ -121,9 +154,11 @@ async def update_member(
     member = await _resolve_member_or_raise(repo, tenant_uuid, member_identifier)
 
     # RBAC: only admin/owner can update members
-    await _authorize_member_update(repo, tenant_uuid, requester_member_id)
+    requester = await _authorize_member_update(
+        repo, tenant_uuid, requester_member_id
+    )
 
-    _apply_member_role(member, role)
+    await _apply_member_role(db, tenant_uuid, member, role, requester)
     await _apply_member_name(repo, tenant_uuid, member, name)
     _apply_member_phone(member, phone)
 
@@ -148,8 +183,8 @@ async def remove_member(
     repo = MemberRepo(db)
     tenant_uuid = uuid.UUID(tenant_id)
 
-    # RBAC: only admin/owner can remove members
-    await _require_admin_or_owner(
+    # RBAC: only staff can remove members
+    requester = await _require_admin_or_owner(
         repo,
         tenant_uuid,
         requester_member_id,
@@ -158,12 +193,26 @@ async def remove_member(
 
     member = await _resolve_member_or_raise(repo, tenant_uuid, member_identifier)
 
-    _ensure_member_not_owner(member)
+    _ensure_member_not_owner(member, requester)
     await _ensure_no_pending_transfers(db, tenant_uuid, member)
 
     member_id = str(member.id)
     member_name = member.name
-    await db.delete(member)
+    # Archive instead of hard-deleting: transfers, approvals and activity rows
+    # reference the member id. Archived rows are rejected by auth and resolvers.
+    member.archived_at = datetime.now(UTC).replace(tzinfo=None)
+    member.archived_reason = "user_requested"
+    member.auth_version = (member.auth_version or 0) + 1
+    db.add(
+        ActivityLog(
+            tenant_id=tenant_uuid,
+            member_id=requester.id if requester else None,
+            action="archived",
+            entity_type="member",
+            entity_id=member.id,
+            changes={"reason": "user_requested"},
+        )
+    )
     await db.commit()
 
     return ok(
@@ -179,23 +228,29 @@ async def _require_admin_or_owner(
     tenant_uuid: uuid.UUID,
     requester_member_id: str | None,
     denial_message: str,
-) -> None:
-    """RBAC guard: raise unless the requester is an admin/owner of the tenant."""
+) -> TenantMember | None:
+    """RBAC guard: raise unless the requester is an active admin/owner."""
     if not requester_member_id:
-        return
+        return None
     requester_uuid = uuid.UUID(requester_member_id)
     requester = await repo.get_by_id(requester_uuid)
-    if not requester or requester.tenant_id != tenant_uuid or requester.role not in ("admin", "owner"):
+    if (
+        not requester
+        or requester.tenant_id != tenant_uuid
+        or requester.archived_at is not None
+        or requester.role not in STAFF_ROLES
+    ):
         raise ValueError(denial_message)
+    return requester
 
 
 async def _authorize_member_update(
     repo: MemberRepo,
     tenant_uuid: uuid.UUID,
     requester_member_id: str | None,
-) -> None:
+) -> TenantMember | None:
     """RBAC guard: only admins/owners may update member details."""
-    await _require_admin_or_owner(
+    return await _require_admin_or_owner(
         repo,
         tenant_uuid,
         requester_member_id,
@@ -220,10 +275,14 @@ def _has_member_changes(name: str | None, role: str | None, phone: str | None) -
     return name is not None or role is not None or phone is not None
 
 
-def _ensure_member_not_owner(member) -> None:
-    """Guard: the owner cannot be removed."""
+def _ensure_member_not_owner(member, requester: TenantMember | None = None) -> None:
+    """Guard: owner and tenant_admin cannot be removed by lower roles."""
     if member.role == "owner":
         raise ValueError("Cannot remove the owner. Transfer ownership first.")
+    if member.role == "tenant_admin" and (
+        requester is None or requester.role != "owner"
+    ):
+        raise ValueError("Only an owner can remove a tenant_admin.")
 
 
 async def _ensure_no_pending_transfers(
@@ -237,7 +296,7 @@ async def _ensure_no_pending_transfers(
 
     pending_stmt = select(Transfer).where(
         Transfer.tenant_id == tenant_uuid,
-        Transfer.status == "pending",
+        Transfer.status.in_(["pending", "progressing", "partially_paid"]),
         ((Transfer.from_member_id == member.id) | (Transfer.to_member_id == member.id)),
     )
     pending_result = await db.execute(pending_stmt)
@@ -250,13 +309,35 @@ async def _ensure_no_pending_transfers(
         )
 
 
-def _apply_member_role(member, role: str | None) -> None:
-    """Validate and apply a new role, if provided."""
+async def _apply_member_role(
+    db: AsyncSession,
+    tenant_uuid: uuid.UUID,
+    member: TenantMember,
+    role: str | None,
+    requester: TenantMember | None,
+) -> None:
+    """Validate and apply a role change, enforcing owner-only transitions."""
     if role is None:
         return
-    valid_roles = {"owner", "admin", "member", "guest"}
+    valid_roles = {"owner", "tenant_admin", "admin", "member", "guest"}
     if role not in valid_roles:
         raise ValueError(f"Invalid role '{role}'. Must be one of: {', '.join(valid_roles)}")
+    if role == member.role:
+        return
+    if member.role in ("owner", "tenant_admin") or role in ("owner", "tenant_admin"):
+        if requester is None or requester.role != "owner":
+            raise ValueError("Only an owner can grant or change the owner or tenant_admin role.")
+    if member.role == "owner" and role != "owner":
+        others = await db.execute(
+            select(TenantMember.id).where(
+                TenantMember.tenant_id == tenant_uuid,
+                TenantMember.role == "owner",
+                TenantMember.archived_at.is_(None),
+                TenantMember.id != member.id,
+            )
+        )
+        if others.scalar_one_or_none() is None:
+            raise ValueError("A tenant must keep at least one owner.")
     member.role = role
 
 

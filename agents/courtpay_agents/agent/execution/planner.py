@@ -21,8 +21,9 @@ KNOWN_TOOLS = [
     # Members
     "list_members", "add_member", "update_member", "remove_member", "get_balance",
     # Reporting
-    "get_summary", "get_monthly_report", "get_activity_log", "get_debts",
-    "get_debt_pairs", "get_debt_summary", "get_simplified_debts",
+    "get_summary", "get_monthly_report", "get_activity_log",
+    "get_my_debts_by_creditor", "get_open_transfers_by_status",
+    "get_pairwise_debts",
     # Cash-out
     "create_expense", "create_multi_line_expense", "validate_cash_out",
     "list_expenses", "get_expense_detail", "update_expense",

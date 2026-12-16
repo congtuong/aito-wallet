@@ -324,6 +324,44 @@ async def test_event_convert_equal_split_payload(db_session, multi_tenant):
 
 
 @pytest.mark.asyncio
+async def test_event_convert_resolves_payer_by_name(db_session, multi_tenant):
+    tenant, host, v1, v2, _v3 = multi_tenant
+    created = await create_event(
+        db_session,
+        str(tenant.id),
+        title="Payer by name",
+        requester_member_id=str(host.id),
+    )
+    eid = created["data"]["event_id"]
+    await event_vote(
+        db_session, str(tenant.id), event_id=eid, requester_member_id=str(v1.id)
+    )
+    await event_vote(
+        db_session, str(tenant.id), event_id=eid, requester_member_id=str(v2.id)
+    )
+    await event_close_voting(
+        db_session, str(tenant.id), event_id=eid, requester_member_id=str(host.id)
+    )
+
+    result = await event_convert(
+        db_session,
+        str(tenant.id),
+        event_id=eid,
+        paid_by_member_id="Host",
+        category="booking",
+        total_amount=250000,
+        split_type="host_pays_all",
+        requester_member_id=str(host.id),
+    )
+
+    assert result["success"] is True
+    from courtpay_mcp.models.event import Event
+
+    event = await db_session.get(Event, uuid.UUID(eid))
+    assert event.host_paid_by_member_id == host.id
+
+
+@pytest.mark.asyncio
 async def test_event_convert_rejects_wrong_status(db_session, multi_tenant):
     tenant, host, _v1, _v2, _v3 = multi_tenant
     created = await create_event(

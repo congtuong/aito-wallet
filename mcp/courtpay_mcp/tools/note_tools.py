@@ -9,6 +9,7 @@ from courtpay_mcp.models.cash_out_note import CashOutNote
 from courtpay_mcp.models.tenant_member import TenantMember
 from courtpay_mcp.repositories.cash_out_repo import CashOutRepo
 from courtpay_mcp.repositories.member_repo import MemberRepo
+from courtpay_mcp.tools._authorization import is_tenant_admin, require_active_member
 from courtpay_mcp.tools._member_resolver import _resolve_member
 from courtpay_mcp.tools._response import ok
 
@@ -185,20 +186,11 @@ async def _authorize_note_deletion(
     """Only the note author or admins/owners may delete the note."""
     if not requester_member_id:
         return
-    requester_uuid = uuid.UUID(requester_member_id)
-    if note.author_member_id == requester_uuid:
+    denial = "Access denied: only the author or admins/owners can delete this note."
+    requester_member = await require_active_member(
+        MemberRepo(db), uuid.UUID(tenant_id), requester_member_id, denial
+    )
+    if note.author_member_id == requester_member.id:
         return
-    await _require_note_delete_privilege(db, requester_uuid, tenant_id)
-
-
-async def _require_note_delete_privilege(
-    db: AsyncSession,
-    requester_uuid: uuid.UUID,
-    tenant_id: str,
-) -> None:
-    """Raise unless the requester is an admin/owner of the tenant."""
-    member_repo = MemberRepo(db)
-    requester_member = await member_repo.get_by_id(requester_uuid)
-    tenant_uuid = uuid.UUID(tenant_id)
-    if not requester_member or requester_member.tenant_id != tenant_uuid or requester_member.role not in ("admin", "owner"):
-        raise ValueError("Access denied: only the author or admins/owners can delete this note.")
+    if not is_tenant_admin(requester_member, uuid.UUID(tenant_id)):
+        raise ValueError(denial)

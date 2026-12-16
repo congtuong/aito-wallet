@@ -15,6 +15,7 @@ from courtpay_mcp.models.tenant_member import TenantMember
 from courtpay_mcp.models.transfer import Transfer
 from courtpay_mcp.models.user import User
 from courtpay_mcp.services.balance import recalculate
+from courtpay_mcp.tools._authorization import is_tenant_admin, require_active_member
 from courtpay_mcp.tools._bankqr import build_bank_qr_payload, get_bank_name
 from courtpay_mcp.tools._response import ok, fail
 
@@ -111,24 +112,6 @@ async def _resolve_qr_bank_account(
     return await _load_paying_user(db, paid_member)
 
 
-async def _is_privileged_reviewer(
-    db: AsyncSession,
-    requester_uuid: uuid.UUID,
-    tenant_uuid: uuid.UUID,
-) -> bool:
-    """Check whether the requester is an admin/owner of the tenant."""
-    from courtpay_mcp.repositories.member_repo import MemberRepo
-    member_repo = MemberRepo(db)
-    requester_member = await member_repo.get_by_id(requester_uuid)
-    if not requester_member:
-        return False
-
-    if requester_member.tenant_id != tenant_uuid:
-        return False
-
-    return requester_member.role in ("admin", "owner")
-
-
 async def _check_review_authorization(
     db: AsyncSession,
     requester_uuid: uuid.UUID,
@@ -137,12 +120,17 @@ async def _check_review_authorization(
     deny_message: str,
 ) -> str | None:
     """Return an error message when the requester may not drive a review."""
+    from courtpay_mcp.repositories.member_repo import MemberRepo
+    try:
+        requester_member = await require_active_member(
+            MemberRepo(db), tenant_uuid, str(requester_uuid), deny_message
+        )
+    except ValueError:
+        return deny_message
     if party_member_id == requester_uuid:
         return None
-
-    if await _is_privileged_reviewer(db, requester_uuid, tenant_uuid):
+    if is_tenant_admin(requester_member, tenant_uuid):
         return None
-
     return deny_message
 
 

@@ -5,14 +5,21 @@
   "dimension": "timing",
   "severity": "major",
   "tags": ["memory", "execution-state", "pause"],
-  "notes": "The second turn comes 3 seconds after the first one; the session must still remember the cash-out that was created in turn 0.",
+  "notes": "Turn 0 previews the expense, turn 1 confirms it 3 seconds later and must still have the full draft; turn 2 asks for the created expense's detail after another pause.",
   "turns": [
     {
       "user_msg": "tạo expense 300000 VND, danh mục other, Sim Owner trả, chia đều cho Sim Owner, Alice, Bob, Cuong, Dung, tên là tiền nước, Tạo đi",
-      "must_call_any": [
+      "must_call": [],
+      "forbid": [
         "create_expense",
-        "validate_cash_out",
         "create_multi_line_expense"
+      ]
+    },
+    {
+      "user_msg": "xác nhận tạo expense",
+      "delay_seconds": 3,
+      "must_call": [
+        "create_expense"
       ]
     },
     {

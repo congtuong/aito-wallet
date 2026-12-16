@@ -18,4 +18,6 @@ class TenantMember(Base, BaseMixin):
     balance: Mapped[int] = mapped_column(Integer, default=0)
     role: Mapped[str] = mapped_column(String, default="member")
     joined_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now())
+    auth_version: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     archived_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    archived_reason: Mapped[str | None] = mapped_column(String, nullable=True)

@@ -16,7 +16,11 @@ from agno.tools.mcp.params import StreamableHTTPClientParams
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from courtpay_agents.agent.db import get_agno_db
-from courtpay_agents.agent.execution.interceptor import intercept_tool_result
+from courtpay_agents.agent.execution.interceptor import (
+    intercept_tool_result,
+    reset_tool_call_ledger,
+)
+from courtpay_agents.agent.grounding import tools_required_guard
 from courtpay_agents.agent.llm.container import build_llm_config_service
 from courtpay_agents.agent.llm.model_factory import LiteLLMModelFactory
 from courtpay_agents.agent.prompts import build_system_prompt
@@ -128,11 +132,19 @@ async def _build_mcp_tools(
     # The list is intersected with what the server really offers: one
     # stale name makes agno refuse to connect, and the agent would run
     # with no tools at all.
-    include_tools, _missing = await resolve_tool_list_async(route.tools)
+    include_tools, missing = await resolve_tool_list_async(route.tools)
+    if not include_tools:
+        # Agno reads include_tools=None as *every* tool. An empty intersection
+        # (stale skill/frontmatter or an empty route) must fail closed instead
+        # of widening to the full MCP catalogue, writes included.
+        raise RuntimeError(
+            "no MCP tool matched the routed allowlist "
+            f"{route.tools!r}; missing={missing!r}"
+        )
     return MCPTools(
         transport="streamable-http",
         server_params=server_params,
-        include_tools=include_tools or None,
+        include_tools=include_tools,
     )
 
 
@@ -227,9 +239,14 @@ async def create_agent(
         model=model,
         db=get_agno_db(),
         tools=tools,
-        pre_hooks=[PromptInjectionGuardrail()],
+        pre_hooks=[PromptInjectionGuardrail(), reset_tool_call_ledger],
         tool_hooks=[intercept_tool_result],
-        post_hooks=post_hooks if post_hooks is not None else _default_post_hooks(),
+        post_hooks=[
+            # First, so a later hook sees the already-grounded content: a turn
+            # that ran no tool cannot ship figures or availability claims.
+            tools_required_guard(route.tools),
+            *(post_hooks if post_hooks is not None else _default_post_hooks()),
+        ],
         instructions=[build_system_prompt(route.rules, tuple(route.tools), member_name)],
         session_id=session_id,
         user_id=user_id,

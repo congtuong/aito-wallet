@@ -35,4 +35,5 @@ def failure_envelope(tool: ToolCall) -> ToolCall:
         except ValueError as exc:
             return fail(str(exc))
 
+    wrapper.__failure_envelope__ = True  # type: ignore[attr-defined]
     return wrapper

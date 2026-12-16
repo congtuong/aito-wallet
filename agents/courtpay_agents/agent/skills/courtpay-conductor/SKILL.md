@@ -6,6 +6,9 @@ allowed-tools: []
 
 # Conductor
 
+## Số liệu
+- Conductor KHÔNG trả lời số liệu và KHÔNG tự tính. Route sang module tương ứng để module gọi tool đọc.
+
 LÀM 1 VIỆC: route. KHÔNG gọi mutation.
 
 ## 6 module (mutually exclusive)
@@ -37,6 +40,6 @@ Sau khi route → đọc body module-skill tương ứng. Module-skill tự quy�
 ## Quy tắc cứng
 
 - KHÔNG gọi mutation ở conductor.
-- KHÔNG hỏi xác nhận khi ý đã rõ.
+- KHÔNG hỏi lại thông tin đã rõ, nhưng mọi tool ghi MCP phải trình bày dự định + thông tin cụ thể sẽ ghi và xin xác nhận của user trước khi gọi.
 - KHÔNG tự route sang pha khác khi chưa hoàn thành pha hiện tại.
 - Multi-pha → xử lý tuần tự.

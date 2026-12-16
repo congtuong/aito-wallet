@@ -44,6 +44,8 @@ import asyncio
 import logging
 from typing import Any
 
+from courtpay_agents.database import async_session_maker
+
 from courtpay_agents.agent.execution.reflection_common import (  # noqa: F401
     _args_safely,
     _context_user_id,
@@ -182,3 +184,17 @@ async def _reflect(
 
     # 4. cortexmem side-effect (best-effort, fail-silent).
     await _cortexmem_ingest(agent, tool_summary, reflection)
+
+    # 5. Tool-call KB: a separate table of successful call shapes, independent
+    # of cortexmem (it works without an embedding key). Best-effort.
+    try:
+        from courtpay_agents.agent.tool_call_kb import record_tool_calls
+
+        await record_tool_calls(
+            tool_summary,
+            reflection.get("user_intent") or "",
+            async_session_maker,
+            tenant_id=_get_tenant_id(agent),
+        )
+    except Exception as exc:
+        _log.warning("tool-call KB hook failed: %s", exc)

@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from courtpay_mcp.repositories.cash_out_repo import CashOutRepo
 from courtpay_mcp.repositories.member_repo import MemberRepo
-from courtpay_mcp.tools._authorization import is_tenant_admin
+from courtpay_mcp.tools._authorization import is_tenant_admin, require_active_member
 from courtpay_mcp.tools._response import ok
 from sqlalchemy.ext.asyncio import AsyncSession
 from typing import Any
@@ -33,11 +33,11 @@ async def _authorize_expense_payer_update(
     """RBAC guard: only the creator or an admin/owner may change the payer."""
     if not requester_member_id:
         return
-    requester_uuid = uuid.UUID(requester_member_id)
-    if cash_out.created_by == requester_uuid:
+    requester_member = await require_active_member(
+        MemberRepo(db), tenant_uuid, requester_member_id
+    )
+    if cash_out.created_by == requester_member.id:
         return
-    member_repo = MemberRepo(db)
-    requester_member = await member_repo.get_by_id(requester_uuid)
     if not is_tenant_admin(requester_member, tenant_uuid):
         raise ValueError("Access denied: only the creator or admins/owners can update the payer.")
 
@@ -163,11 +163,11 @@ async def _authorize_expense_update(
     if not requester_member_id:
         return
 
-    member_repo = MemberRepo(db)
-    requester_uuid = uuid.UUID(requester_member_id)
-    if cash_out.created_by == requester_uuid:
+    requester_member = await require_active_member(
+        MemberRepo(db), tenant_uuid, requester_member_id
+    )
+    if cash_out.created_by == requester_member.id:
         return
-    requester_member = await member_repo.get_by_id(requester_uuid)
     if not is_tenant_admin(requester_member, tenant_uuid):
         raise ValueError("Access denied: only the creator or admins/owners can update this expense.")
 
@@ -190,11 +190,10 @@ def _apply_expense_updates(
         updates.append("notes")
     return updates
 
-def _may_reopen_expense(cash_out, requester_uuid: uuid.UUID, requester_member) -> bool:
+def _may_reopen_expense(cash_out, requester_uuid: uuid.UUID, is_admin: bool) -> bool:
     """Return True when the requester may reopen the expense."""
     is_creator = cash_out.created_by == requester_uuid
     is_payer = cash_out.paid_by == requester_uuid
-    is_admin = requester_member.role in ("admin", "owner")
     return is_creator or is_payer or is_admin
 
 async def _authorize_expense_reopen(
@@ -207,13 +206,11 @@ async def _authorize_expense_reopen(
     if not requester_member_id:
         return
 
-    member_repo = MemberRepo(db)
-    requester_uuid = uuid.UUID(requester_member_id)
-    requester_member = await member_repo.get_by_id(requester_uuid)
-    if not requester_member or requester_member.tenant_id != tenant_uuid:
-        raise ValueError("Access denied: invalid member context.")
-
-    if not _may_reopen_expense(cash_out, requester_uuid, requester_member):
+    requester_member = await require_active_member(
+        MemberRepo(db), tenant_uuid, requester_member_id
+    )
+    is_admin = is_tenant_admin(requester_member, tenant_uuid)
+    if not _may_reopen_expense(cash_out, requester_member.id, is_admin):
         raise ValueError("Access denied: only the creator, payer, or admins/owners can reopen expenses.")
 
 async def _assert_no_completed_transfers(

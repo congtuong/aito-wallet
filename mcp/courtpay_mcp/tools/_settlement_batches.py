@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from courtpay_mcp.models.settlement import SettlementBatch
 from courtpay_mcp.models.transfer import Transfer
 from courtpay_mcp.models.tenant_member import TenantMember
+from courtpay_mcp.tools._authorization import STAFF_ROLES
 from courtpay_mcp.tools._response import ok, fail
 
 async def _load_settlement_batch(
@@ -42,8 +43,14 @@ async def _authorize_settlement_confirmation(
     """Return a denial envelope when the member may not confirm the batch."""
     confirmer = await db.get(TenantMember, member_uuid)
     if (
+        not confirmer
+        or confirmer.tenant_id != batch.tenant_id
+        or confirmer.archived_at is not None
+    ):
+        return fail("Only the creditor or an admin can confirm settlement")
+    if (
         batch.to_member_id != member_uuid
-        and confirmer.role not in ("admin", "owner")
+        and confirmer.role not in STAFF_ROLES
     ):
         return fail("Only the creditor or an admin can confirm settlement")
     return None
@@ -69,9 +76,13 @@ async def _is_tenant_admin(
 ) -> bool:
     """Check whether a member is an admin/owner of the tenant."""
     member = await db.get(TenantMember, member_uuid)
-    if not member or member.tenant_id != tenant_uuid:
+    if (
+        not member
+        or member.tenant_id != tenant_uuid
+        or member.archived_at is not None
+    ):
         return False
-    return member.role in ("admin", "owner")
+    return member.role in STAFF_ROLES
 
 async def _authorize_settlement_cancellation(
     db: AsyncSession,
@@ -81,9 +92,15 @@ async def _authorize_settlement_cancellation(
 ) -> dict | None:
     """Return a denial envelope when the requester may not cancel the batch."""
     if not requester_member_id:
-        return None
+        return fail("Access denied: only the debtor or an admin can cancel settlement")
     requester_uuid = uuid.UUID(requester_member_id)
-    if batch.from_member_id == requester_uuid:
+    requester = await db.get(TenantMember, requester_uuid)
+    if (
+        requester
+        and requester.tenant_id == tenant_uuid
+        and requester.archived_at is None
+        and batch.from_member_id == requester_uuid
+    ):
         return None
     if not await _is_tenant_admin(db, requester_uuid, tenant_uuid):
         return fail("Access denied: only the debtor or an admin can cancel settlement")

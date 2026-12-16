@@ -71,3 +71,53 @@ def test_system_prompt_owns_no_skill_workflow_detail() -> None:
     # The model is not asked to classify or to write a plan any more.
     assert "phân loại ý định" not in prompt
     assert "task_plan" not in prompt
+
+
+def test_system_prompt_requires_intent_and_confirmation_before_write_tools() -> None:
+    prompt = SYSTEM_PROMPT
+    assert "tool GHI" in prompt
+    assert "dự định ghi" in prompt
+    assert "xin xác nhận" in prompt
+    assert "Bạn xác nhận" in prompt
+    assert "Cấm gọi tool ghi khi user chưa xác nhận" in prompt
+
+
+def test_system_prompt_requires_a_detailed_record_preview_before_confirmation() -> None:
+    prompt = SYSTEM_PROMPT
+    assert "Bản xem xác nhận BẮT BUỘC ghi rõ từng trường của record" in prompt
+    assert "KHÔNG được chỉ hỏi" in prompt
+    for field in (
+        "tiêu đề",
+        "category",
+        "tổng tiền",
+        "người trả",
+        "người tham gia",
+        "cách chia",
+        "số tiền từng người",
+        "các dòng hóa đơn",
+        "số lượng × đơn giá",
+        "thành tiền",
+    ):
+        assert field in prompt, field
+
+
+def test_system_prompt_names_only_real_tools() -> None:
+    """A tool name the MCP server does not offer is a hallucination prompt."""
+    import re
+
+    from courtpay_agents.agent.tools.tool_catalog import tool_descriptions
+
+    catalogue = set(tool_descriptions())
+    prefixes = (
+        "get_", "list_", "create_", "update_", "delete_", "remove_",
+        "add_", "close_", "cancel_", "reopen_", "settle_", "confirm_",
+        "generate_", "request_", "approve_", "reject_", "bulk_",
+        "event_", "toggle_", "execute_", "validate_",
+    )
+    mentioned = set(re.findall(r"`([a-z][a-z0-9_]+)`", SYSTEM_PROMPT))
+    tool_mentions = {name for name in mentioned if name.startswith(prefixes)}
+
+    assert "get_chat_history" not in SYSTEM_PROMPT
+    assert tool_mentions <= catalogue, (
+        f"system prompt names unknown tools: {sorted(tool_mentions - catalogue)}"
+    )

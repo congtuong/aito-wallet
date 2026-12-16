@@ -18,6 +18,7 @@ from fastapi.responses import StreamingResponse
 
 from agno.agent.agent import Agent
 from courtpay_agents.agent.execution.loop import prepare_agent_run
+from courtpay_agents.agent.grounding import exposed_tool_names
 from .utils import (
     async_stream_agno_response_as_agui_events,
     convert_agui_messages_to_agno_messages,
@@ -128,6 +129,7 @@ async def run_agent(agent: Agent, run_input: RunAgentInput) -> AsyncIterator[Bas
             response_stream=response_stream,  # type: ignore
             thread_id=run_input.thread_id,
             run_id=run_id,
+            route_tools=exposed_tool_names(agent),
         ):
             yield event
 

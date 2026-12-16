@@ -12,6 +12,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from courtpay_mcp.models.settlement import SettlementBatch
 from courtpay_mcp.models.transfer import Transfer
 from courtpay_mcp.models.tenant_member import TenantMember
+from courtpay_mcp.repositories.member_repo import MemberRepo
+from courtpay_mcp.tools._authorization import STAFF_ROLES
+from courtpay_mcp.tools._member_resolver import _resolve_member
 from courtpay_mcp.tools._response import fail
 from courtpay_mcp.tools._settlement_transfers import _build_net_settlement_item, _create_net_settlement
 from courtpay_mcp.tools._settlement_batches import _member_display_name
@@ -27,7 +30,9 @@ async def _resolve_debt_source(
     Returns ``(to_member, current_transfers, current_total)``, or a
     ``fail()`` envelope when the creditor is unknown or has no pending debt.
     """
-    to_member = await _resolve_member(db, tenant_uuid, to_member_identifier)
+    to_member = await _resolve_member(
+        MemberRepo(db), tenant_uuid, to_member_identifier
+    )
     if not to_member:
         return fail(f"Creditor '{to_member_identifier}' not found")
 
@@ -118,15 +123,23 @@ def _filter_debts_by_scope(
     """Restrict net debts to the current member when scope is 'self'."""
     if scope == "self":
         return [d for d in debts if d["from_member_id"] == str(member_uuid)]
-    return debts
+    if scope == "tenant":
+        return debts
+    raise ValueError(f"Unsupported settlement scope: {scope!r}")
 
 async def _authorize_tenant_scope(
     db: AsyncSession,
+    tenant_uuid: uuid.UUID,
     member_uuid: uuid.UUID,
 ) -> dict | None:
     """Return a denial envelope when the member may not settle for the tenant."""
     requester = await db.get(TenantMember, member_uuid)
-    if not requester or requester.role not in ("admin", "owner"):
+    if (
+        not requester
+        or requester.tenant_id != tenant_uuid
+        or requester.archived_at is not None
+        or requester.role not in STAFF_ROLES
+    ):
         return fail("Only admins can create settlements for the entire tenant")
     return None
 
@@ -162,31 +175,6 @@ async def _create_net_settlement_batches(
         if batch:
             batches.append(batch)
     return batches
-
-
-async def _resolve_member(
-    db: AsyncSession,
-    tenant_uuid: uuid.UUID,
-    identifier: str,
-) -> TenantMember | None:
-    """Resolve member by name or UUID within a tenant."""
-    stmt = select(TenantMember).where(
-        TenantMember.tenant_id == tenant_uuid,
-        TenantMember.name.ilike(identifier),
-    )
-    result = await db.execute(stmt)
-    member = result.scalar_one_or_none()
-    if member:
-        return member
-
-    try:
-        member_uuid = uuid.UUID(identifier)
-        member = await db.get(TenantMember, member_uuid)
-        if member and member.tenant_id == tenant_uuid:
-            return member
-    except ValueError:
-        pass
-    return None
 
 
 async def _get_pending_transfers(

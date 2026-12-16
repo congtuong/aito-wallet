@@ -7,7 +7,8 @@ implementation lives in ``courtpay_mcp.tools.expense_tools``.
 import re
 
 from courtpay_mcp.money import line_subtotal, parse_quantity
-from courtpay_mcp.server import current_db, mcp
+from courtpay_mcp.server import current_db
+from courtpay_mcp.tools._registration import mcp_tool
 from courtpay_mcp.tenant_context import get_member_id, get_tenant_id
 from courtpay_mcp.tools import expense_tools
 from courtpay_mcp.tools._expense_validation import _normalize_marker_text
@@ -89,7 +90,7 @@ def _assert_line_items_are_recordable(
         )
 
 
-@mcp.tool()
+@mcp_tool
 @failure_envelope
 async def create_expense(
     created_by_name: str,
@@ -186,7 +187,7 @@ async def create_expense(
         )
 
 
-@mcp.tool()
+@mcp_tool
 async def create_cash_out(
     created_by_name: str,
     paid_by_name: str,
@@ -212,7 +213,7 @@ async def create_cash_out(
     )
 
 
-@mcp.tool()
+@mcp_tool
 @failure_envelope
 async def create_multi_line_expense(
     created_by_name: str,
@@ -287,7 +288,7 @@ async def create_multi_line_expense(
         )
 
 
-@mcp.tool()
+@mcp_tool
 async def create_multi_line_cash_out(
     created_by_name: str,
     paid_by_name: str,
@@ -313,7 +314,7 @@ async def create_multi_line_cash_out(
     )
 
 
-@mcp.tool()
+@mcp_tool
 async def validate_cash_out(
     created_by_name: str,
     paid_by_name: str,
@@ -351,12 +352,25 @@ async def validate_cash_out(
         - 'errors': list[str] — validation errors (empty if ok).
         - 'missing_members': list[str] — names not found in the group.
         - 'computed_total': int — the calculated total from line items or total_amount.
-        - 'warnings': list[str] — total_amount the line items did not confirm, or an
-          adopted final payable; ask the user before creating when non-empty.
+        - 'warnings': list[str] — total_amount the line items did not confirm, an
+          adopted final payable, or a withheld-shares mismatch; ask the user before
+          creating and resolve the mismatch before asking to confirm when shares are withheld.
+        - 'shares': list[{name, amount}] — final amount each participant pays,
+          computed by the same split/discount/rounding helpers as the write path;
+          empty when validation fails or line_items total does not match computed_total.
+        - 'line_item_shares': list[{description, quantity, unit_price, discount_amount,
+          amount, shares: list[{name, amount}]}] — per-line share detail for multi-line
+          drafts; empty for single-line drafts, failed validation, or a total mismatch.
         - 'normalized_draft': dict — the data ready to pass to create_expense/create_multi_line_expense.
 
     Next steps:
-        - If ok=true and no missing_members → proceed to create_expense or create_multi_line_expense.
+        - If ok=true and no missing_members and shares is non-empty → show the preview using
+          'shares' / 'line_item_shares' (never recompute splits in prose), ask for confirmation,
+          then call create_expense or create_multi_line_expense after the user confirms.
+        - If line_items total does not match computed_total (shares withheld): do not ask for
+          confirmation with mismatched numbers. Re-validate corrected line items that add up to
+          the payable total, or validate the net-only draft (total_amount + participants,
+          without line_items), then preview the resulting shares and total.
         - If missing_members is non-empty → use add_member first, then re-validate.
         - If errors is non-empty → show errors to user and ask for corrections.
     """
@@ -378,7 +392,7 @@ async def validate_cash_out(
         )
 
 
-@mcp.tool()
+@mcp_tool
 async def list_expenses(
     status: str | None = None,
     category: str | None = None,
@@ -394,7 +408,9 @@ async def list_expenses(
         paid_by_name: Filter by the member who paid (name or ID).
 
     Returns:
-        Structured response with expense list.
+        Structured response with expense list, newest first. Every row carries
+        ``created_at`` (ISO), so "the latest expense" is the first row, not a
+        guess from the titles.
     """
     tenant_id = get_tenant_id()
     async with current_db() as db:
@@ -403,7 +419,7 @@ async def list_expenses(
         )
 
 
-@mcp.tool()
+@mcp_tool
 @failure_envelope
 async def close_expense(cash_out_id: str) -> dict:
     """Finalize a PENDING expense — creates settlement transfers and updates balances.
@@ -440,7 +456,7 @@ async def close_expense(cash_out_id: str) -> dict:
         )
 
 
-@mcp.tool()
+@mcp_tool
 @failure_envelope
 async def approve_expense(cash_out_id: str) -> dict:
     """Approve a PENDING shared expense as one of its participants.
@@ -462,7 +478,7 @@ async def approve_expense(cash_out_id: str) -> dict:
         )
 
 
-@mcp.tool()
+@mcp_tool
 @failure_envelope
 async def reject_expense(cash_out_id: str) -> dict:
     """Reject a PENDING shared expense as one of its participants.
@@ -484,7 +500,7 @@ async def reject_expense(cash_out_id: str) -> dict:
         )
 
 
-@mcp.tool()
+@mcp_tool
 @failure_envelope
 async def update_expense_payer(cash_out_id: str, new_paid_by_name: str) -> dict:
     """Change the member who paid for a pending expense.
@@ -507,7 +523,7 @@ async def update_expense_payer(cash_out_id: str, new_paid_by_name: str) -> dict:
         )
 
 
-@mcp.tool()
+@mcp_tool
 async def get_expense_detail(cash_out_id: str) -> dict:
     """Get detailed information about a specific expense, including its status.
 
@@ -534,7 +550,7 @@ async def get_expense_detail(cash_out_id: str) -> dict:
         return await expense_tools.get_expense_detail(db, tenant_id, cash_out_id)
 
 
-@mcp.tool()
+@mcp_tool
 @failure_envelope
 async def update_expense(
     cash_out_id: str,
@@ -574,7 +590,7 @@ async def update_expense(
         )
 
 
-@mcp.tool()
+@mcp_tool
 @failure_envelope
 async def cancel_expense(cash_out_id: str) -> dict:
     """Cancel a CLOSED expense and reverse all its settlement transfers.
@@ -604,7 +620,7 @@ async def cancel_expense(cash_out_id: str) -> dict:
         )
 
 
-@mcp.tool()
+@mcp_tool
 async def reopen_expense(cash_out_id: str) -> dict:
     """Reopen a CLOSED or CANCELLED expense back to PENDING for editing.
 
@@ -631,7 +647,7 @@ async def reopen_expense(cash_out_id: str) -> dict:
         )
 
 
-@mcp.tool()
+@mcp_tool
 @failure_envelope
 async def delete_expense(cash_out_id: str) -> dict:
     """Delete a PENDING expense permanently. For closed expenses, use cancel_expense instead.

@@ -11,7 +11,8 @@ from agno.agent import Agent
 from agno.models.message import Message as AgnoMessage
 
 from courtpay_agents.agent.execution.state import build_session_state, load_execution_state
-from courtpay_agents.agent.execution.types import ExecutionState, TaskPlan
+from courtpay_agents.agent.routing import is_write_confirmation, is_write_preview
+from courtpay_agents.agent.execution.types import ExecutionState, PendingActionType, TaskPlan
 
 _log = logging.getLogger(__name__)
 
@@ -58,6 +59,20 @@ def _get_user_id(agent: Agent) -> str:
     return str(state.get("user_id", ""))
 
 
+def _previous_assistant_wrote_preview(messages: list[Any]) -> bool:
+    """True when the most recent assistant turn before the user asked to confirm."""
+    last_user = -1
+    for index, message in enumerate(messages):
+        if getattr(message, "role", None) == "user":
+            last_user = index
+    if last_user <= 0:
+        return False
+    for message in reversed(messages[:last_user]):
+        if getattr(message, "role", None) == "assistant":
+            return is_write_preview(_message_text(message))
+    return False
+
+
 @dataclass(slots=True)
 class PreparedAgentRun:
     """Prepared input for a resumable Agno agent run."""
@@ -90,6 +105,18 @@ async def _prepare_run_core(
     # every turn to produce a plan the model then ignored. The routing
     # happens in code, and the tool call itself is the plan.
     user_intent = _get_latest_user_intent(messages)
+    # Code-level write gate: only a turn whose user message is a clear
+    # confirmation of the previous assistant preview may execute a write
+    # tool. Stored on the agent object (not session_state) so it neither
+    # leaks into the prompt nor persists across turns.
+    pending = execution_state.pending_action
+    has_confirmation_pending = (
+        pending is not None and pending.type == PendingActionType.CONFIRMATION
+    )
+    confirmed = is_write_confirmation(user_intent) and (
+        has_confirmation_pending or _previous_assistant_wrote_preview(messages)
+    )
+    setattr(agent, "_write_confirmed", confirmed)
     task_plan = execution_state.task_plan
 
     # Cortexmem memory injection: prepend a system message containing the
@@ -257,29 +284,77 @@ async def _render_memory_blocks(
     return blocks
 
 
+def _agent_tool_names(agent: Agent) -> list[str]:
+    """The tool names exposed this turn (MCP include-list or plain functions)."""
+    names: list[str] = []
+    for tool in getattr(agent, "tools", None) or []:
+        include = getattr(tool, "include_tools", None)
+        if include:
+            names.extend(str(name) for name in include)
+            continue
+        name = getattr(tool, "name", None)
+        if isinstance(name, str) and name:
+            names.append(name)
+    return names
+
+
+async def _render_tool_examples_block(agent: Agent, user_intent: str) -> str:
+    """Examples of successful calls among this turn's tools.
+
+    Its own knowledge base, not cortexmem: it needs no embedding key and is
+    scoped by tool name + intent tokens, so it works when the memory backend
+    is switched off.
+    """
+    names = _agent_tool_names(agent)
+    if not names or not user_intent:
+        return ""
+    from courtpay_agents.agent.tool_call_kb import (
+        render_tool_examples,
+        select_tool_examples,
+    )
+    from courtpay_agents.database import async_session_maker
+
+    ctx = getattr(agent, "context", None) or {}
+    state = getattr(agent, "session_state", None) or {}
+    tenant_id = str(ctx.get("tenant_id") or state.get("tenant_id") or "")
+    rows = await select_tool_examples(
+        names, user_intent, async_session_maker, tenant_id=tenant_id
+    )
+    return render_tool_examples(rows)
+
+
 async def _build_memory_block(agent: Agent, user_intent: str) -> str:
-    """The cortexmem memory block for the current run."""
+    """The context block for the current run: memory plus tool-call examples."""
     ctx = getattr(agent, "context", None) or {}
     user_id = _memory_user_id(ctx, agent)
-    if not user_id:
-        return ""
-    profile_store, memory_manager = _memory_sources(ctx)
-    if profile_store is None and memory_manager is None:
-        return ""
+    blocks: list[str] = []
 
-    blocks = await _render_memory_blocks(
-        profile_store, memory_manager, user_intent, ctx, user_id
-    )
+    profile_store, memory_manager = _memory_sources(ctx)
+    if user_id and (profile_store is not None or memory_manager is not None):
+        blocks.extend(
+            await _render_memory_blocks(
+                profile_store, memory_manager, user_intent, ctx, user_id
+            )
+        )
+
+    # Separate KB: renders even when the memory backend has no credentials.
+    tool_block = await _render_tool_examples_block(agent, user_intent)
+    if tool_block:
+        blocks.append(tool_block)
+
     return ("\n\n".join(blocks)).strip()
 
 
 async def _render_memory_context(agent: Agent, user_intent: str) -> str:
-    """Render the cortexmem memory block for the current run.
+    """Render the context block for the current run.
 
-    Pulls three pieces from per-user profile + Qdrant retrieval:
+    From cortexmem (per-user profile + Qdrant retrieval):
       - `## Personal` — fast-path scalars (language, defaults, counters)
       - `## Past similar` — episodic + semantic memories from cosine search
       - `## Skills` — procedural/patterns/workflows the user has proven
+
+    From the tool-call KB (separate table, no embedding key needed):
+      - `## Tool call examples` — how this turn's tools were called correctly
 
     Returns a markdown block (empty string disables injection). Failure is
     silently logged and never breaks the run.
@@ -416,16 +491,19 @@ def _detect_reply_signal(messages: list[AGUIMessage]) -> str | None:
             continue
 
         normalized = _message_text(message).strip().lower()
-        if _contains_any(
-            normalized,
-            ["yes", "okay", "đồng ý", "dong y", "vâng", "co", "có", "tiếp tục", "tạo giúp"],
-        ):
-            return "confirmed"
+        # Negation first: "không đồng ý" carries both "không" and "đồng ý";
+        # checking confirmation first misread a rejection as consent. Use
+        # word boundaries so "có" does not match "không".
         if _contains_any(
             normalized,
             ["no", "không", "khong", "hủy", "huy", "stop", "cancel", "khỏi"],
         ):
             return "rejected"
+        if _contains_any(
+            normalized,
+            ["yes", "okay", "đồng ý", "dong y", "vâng", "co", "có", "tiếp tục", "tạo giúp"],
+        ):
+            return "confirmed"
         return "unclear"
 
     return None

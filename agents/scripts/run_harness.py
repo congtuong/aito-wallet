@@ -85,8 +85,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     rules.add_argument(
         "--skills-dir",
-        default=str(AGENTS_DIR / "app" / "agent" / "skills"),
+        default=str(AGENTS_DIR / "courtpay_agents" / "agent" / "skills"),
         help="the skill directory to read",
+    )
+    rules.add_argument(
+        "--offline",
+        action="store_true",
+        help="read tool signatures from the MCP register source instead of the live server",
     )
     return parser
 
@@ -305,9 +310,11 @@ def _compare(args: argparse.Namespace) -> int:
 
 def _check_rules(args: argparse.Namespace) -> int:
     from courtpay_agents.agent.tools.mcp_catalog import available_tool_schemas
-    from harness.rules import check_rules
+    from harness.rules import check_rules, load_mcp_tool_schemas
 
-    schemas = available_tool_schemas()
+    schemas = load_mcp_tool_schemas() if args.offline else available_tool_schemas()
+    if not schemas and not args.offline:
+        schemas = load_mcp_tool_schemas()
     if not schemas:
         print("the MCP tool catalogue is not reachable — is the stack up?")
         return 2

@@ -20,7 +20,11 @@ from courtpay_mcp.models.tenant_member import TenantMember
 from courtpay_mcp.services.balance import recalculate
 from courtpay_mcp.tools._bankqr import get_bank_name
 from courtpay_mcp.tools._response import ok, fail
-from courtpay_mcp.tools._settlement_bank import _build_settlement_qr, _resolve_bank_details
+from courtpay_mcp.tools._settlement_bank import (
+    _build_settlement_qr,
+    _resolve_bank_details,
+    _validate_bank_config_id,
+)
 from courtpay_mcp.tools._settlement_batches import _authorize_settlement_cancellation, _authorize_settlement_confirmation, _build_settlement_list_stmt, _check_confirmable_status, _complete_batch_transfers, _create_settlement_batch, _load_settlement_batch, _reuse_pending_batch, _serialize_settlement_batch
 from courtpay_mcp.tools._settlement_transfers import (
     _create_net_settlement,  # noqa: F401  (re-exported for callers)
@@ -39,8 +43,14 @@ from courtpay_mcp.tools._settlement_debts import (
     _serialize_net_debt,
 )
 
-async def get_debt_pairs(db: AsyncSession, tenant_id: str) -> dict:
-    """Get aggregated debts grouped by creditor for the current member."""
+async def get_my_debts_by_creditor(db: AsyncSession, tenant_id: str) -> dict:
+    """What the current member still owes, grouped by creditor.
+
+    Only the member's own outgoing obligations: transfers from them that are
+    pending / progressing / partially_paid, summed by leftover amount. What
+    others owe them is not here; for the group's pairwise net use
+    ``get_pairwise_debts``.
+    """
     from courtpay_mcp.tenant_context import get_member_id
 
     tenant_uuid = uuid.UUID(tenant_id)
@@ -72,13 +82,16 @@ async def get_debt_pairs(db: AsyncSession, tenant_id: str) -> dict:
         pairs.append({
             "to_member_id": str(row.to_member_id),
             "to_member_name": member.name if member else "Unknown",
-            "total_amount": row.total_amount,
+            "remaining_amount": row.total_amount,
             "transfer_count": row.transfer_count,
         })
 
     return ok(
-        f"{len(pairs)} debt pair(s) found",
-        {"debt_pairs": pairs},
+        f"{len(pairs)} creditor(s) owed" if pairs else "This member owes nothing",
+        {
+            "total_remaining": sum(p["remaining_amount"] for p in pairs),
+            "creditors": pairs,
+        },
     )
 
 async def settle_all_debts(
@@ -96,6 +109,10 @@ async def settle_all_debts(
 
     tenant_uuid = uuid.UUID(tenant_id)
     from_member_uuid = uuid.UUID(get_member_id())
+
+    bank_error = await _validate_bank_config_id(db, tenant_uuid, bank_config_id)
+    if bank_error is not None:
+        return bank_error
 
     # Resolve creditor and the debt owed to them.
     resolved = await _resolve_debt_source(
@@ -252,11 +269,16 @@ async def list_settlements(
     )
 
 
-async def get_simplified_debts(db: AsyncSession, tenant_id: str) -> dict:
-    """Get pairwise net debts (simplified debts) for the tenant.
+async def get_pairwise_debts(db: AsyncSession, tenant_id: str) -> dict:
+    """Pairwise net debts between each pair of members ("ai nợ ai").
 
-    For each member pair, computes net pending debt by summing all pending
-    transfers in both directions and returning the difference.
+    For each member pair, nets open transfers in both directions, counting
+    pending / progressing / partially_paid only; a partially paid transfer
+    contributes its leftover. Opposite directions cancel inside the pair, so
+    the sum is pairwise net, not the total of open transfers.
+
+    For the per-status total of open transfers use ``get_open_transfers_by_status``;
+    ``bulk_create_net_settlements`` consumes these pairs and writes transfers.
     """
     tenant_uuid = uuid.UUID(tenant_id)
 
@@ -282,8 +304,12 @@ async def get_simplified_debts(db: AsyncSession, tenant_id: str) -> dict:
         )
 
     return ok(
-        f"{len(net_debts)} simplified debt pair(s) found",
-        {"simplified_debts": net_debts},
+        f"{len(net_debts)} pairwise debt(s) found",
+        {
+            "definition": "pairwise_net_open_transfers",
+            "total_amount": sum(d["net_amount"] for d in net_debts),
+            "pairs": net_debts,
+        },
     )
 
 async def bulk_create_net_settlements(
@@ -303,15 +329,24 @@ async def bulk_create_net_settlements(
     tenant_uuid = uuid.UUID(tenant_id)
     from courtpay_mcp.tenant_context import get_member_id
 
-    member_uuid = uuid.UUID(get_member_id())
+    scope = (scope or "").strip().lower()
+    if scope not in ("self", "tenant"):
+        return fail("scope must be 'self' or 'tenant'.")
+
+    current_member_id = requester_member_id or get_member_id()
+    member_uuid = uuid.UUID(current_member_id)
     if scope == "tenant":
         # Admin check
-        denial = await _authorize_tenant_scope(db, member_uuid)
+        denial = await _authorize_tenant_scope(db, tenant_uuid, member_uuid)
         if denial is not None:
             return denial
 
-    simplified = await get_simplified_debts(db, tenant_id)
-    debts = simplified["data"]["simplified_debts"]
+    bank_error = await _validate_bank_config_id(db, tenant_uuid, bank_config_id)
+    if bank_error is not None:
+        return bank_error
+
+    simplified = await get_pairwise_debts(db, tenant_id)
+    debts = simplified["data"]["pairs"]
 
     if not debts:
         return ok("No simplified debts to settle", {"batches": []})

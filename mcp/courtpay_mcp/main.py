@@ -9,12 +9,16 @@ module owns the schemas the model sees, and the matching ``<domain>_tools``
 module owns the implementation. Importing the domain modules here is what
 registers them on the server.
 """
+import logging
+
 from starlette.responses import JSONResponse
 from starlette.routing import Route
 
 from courtpay_mcp.config import settings
 from courtpay_mcp.middleware import ApiKeyMiddleware
 from courtpay_mcp.server import get_db, mcp  # noqa: F401  (get_db is the patch target)
+
+logger = logging.getLogger(__name__)
 
 # Importing each domain module registers its tools on the server.
 from courtpay_mcp.tools import (  # noqa: F401  (import registers the tools)
@@ -70,10 +74,21 @@ async def value_error_handler(request, exc):
 
 
 async def general_exception_handler(request, exc):
-    """Handle all other unexpected exceptions with 500 Internal Server Error."""
+    """Handle all other unexpected exceptions with 500 Internal Server Error.
+
+    Internal exception text may contain SQL, paths or record details; keep
+    it in the server log, never in the client response.
+    """
+    logger.error(
+        "Unhandled MCP error on %s %s: %s",
+        getattr(request, "method", "?"),
+        getattr(getattr(request, "url", None), "path", "?"),
+        exc,
+        exc_info=exc,
+    )
     return JSONResponse(
         status_code=500,
-        content={"error": "An unexpected error occurred", "detail": str(exc)}
+        content={"error": "An unexpected error occurred"}
     )
 
 

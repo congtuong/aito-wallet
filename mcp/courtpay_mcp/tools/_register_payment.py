@@ -4,7 +4,8 @@ The MCP server owns the tool signature and docstring; the
 implementation lives in ``courtpay_mcp.tools.payment_tools``.
 """
 
-from courtpay_mcp.server import current_db, mcp
+from courtpay_mcp.server import current_db
+from courtpay_mcp.tools._registration import mcp_tool
 from courtpay_mcp.tenant_context import get_member_id, get_tenant_id
 from courtpay_mcp.tools import payment_tools
 
@@ -12,7 +13,7 @@ from courtpay_mcp.tools import payment_tools
 
 
 
-@mcp.tool()
+@mcp_tool
 async def generate_bank_transfer_qr(transfer_id: str) -> dict:
     """Generate a VietQR code for ONE specific PENDING transfer.
 
@@ -40,7 +41,7 @@ async def generate_bank_transfer_qr(transfer_id: str) -> dict:
         return await payment_tools.generate_bank_transfer_qr(db, tenant_id, transfer_id)
 
 
-@mcp.tool()
+@mcp_tool
 async def request_payment_review(payment_id: str) -> dict:
     """Payer confirms they sent the money. Transfer status: pending → progressing.
 
@@ -61,7 +62,7 @@ async def request_payment_review(payment_id: str) -> dict:
         return await payment_tools.request_payment_review(db, tenant_id, payment_id, requester_member_id=member_id)
 
 
-@mcp.tool()
+@mcp_tool
 async def approve_payment_review(payment_id: str) -> dict:
     """Receiver confirms money was received. Transfer status: progressing → completed.
 
@@ -82,7 +83,7 @@ async def approve_payment_review(payment_id: str) -> dict:
         return await payment_tools.approve_payment_review(db, tenant_id, payment_id, requester_member_id=member_id)
 
 
-@mcp.tool()
+@mcp_tool
 async def reject_payment_review(payment_id: str) -> dict:
     """Receiver rejects payment — money was NOT received or amount is wrong.
 

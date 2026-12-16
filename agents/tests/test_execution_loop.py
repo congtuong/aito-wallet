@@ -27,6 +27,57 @@ def _make_run_input(*, state: dict, content: str = "đồng ý") -> RunAgentInpu
 
 
 @pytest.mark.asyncio
+async def test_write_gate_requires_a_prior_assistant_preview() -> None:
+    agent = Mock()
+    agent.aget_session = AsyncMock(
+        return_value=SimpleNamespace(session_data={"session_state": {}})
+    )
+    base = {
+        "threadId": "thread-123",
+        "runId": "run-123",
+        "state": {"tenant_id": "tenant-123"},
+        "tools": [],
+        "context": [],
+        "forwardedProps": {},
+    }
+    preview_input = RunAgentInput.model_validate(
+        {
+            **base,
+            "messages": [
+                {"id": "m1", "role": "user", "content": "tạo bill 400k chia đều"},
+                {
+                    "id": "m2",
+                    "role": "assistant",
+                    "content": "Mình sẽ tạo expense 400.000 VND. Bạn xác nhận tạo không?",
+                },
+                {"id": "m3", "role": "user", "content": "tạo đi"},
+            ],
+        }
+    )
+    await prepare_agent_run(agent, preview_input)
+    assert agent._write_confirmed is True
+
+    first_turn = RunAgentInput.model_validate(
+        {**base, "messages": [{"id": "m1", "role": "user", "content": "tạo đi"}]}
+    )
+    await prepare_agent_run(agent, first_turn)
+    assert agent._write_confirmed is False
+
+    no_preview = RunAgentInput.model_validate(
+        {
+            **base,
+            "messages": [
+                {"id": "m1", "role": "user", "content": "tạo bill"},
+                {"id": "m2", "role": "assistant", "content": "Bạn muốn chia cho ai?"},
+                {"id": "m3", "role": "user", "content": "xác nhận"},
+            ],
+        }
+    )
+    await prepare_agent_run(agent, no_preview)
+    assert agent._write_confirmed is False
+
+
+@pytest.mark.asyncio
 async def test_prepare_agent_run_appends_pending_action_context() -> None:
     agent = Mock()
     agent.aget_session = AsyncMock(
@@ -58,6 +109,74 @@ async def test_prepare_agent_run_appends_pending_action_context() -> None:
     assert "Latest user reply signal: confirmed" in prepared.messages[-1].content
     assert "execute the saved plan now" in prepared.messages[-1].content.lower()
     assert "clear execution_state" in prepared.messages[-1].content.lower()
+    assert agent._write_confirmed is True
+
+
+@pytest.mark.asyncio
+async def test_write_gate_rejects_accented_negatives_after_preview() -> None:
+    base = {
+        "threadId": "thread-123",
+        "runId": "run-123",
+        "state": {"tenant_id": "tenant-123"},
+        "tools": [],
+        "context": [],
+        "forwardedProps": {},
+    }
+    agent = Mock()
+    agent.aget_session = AsyncMock(
+        return_value=SimpleNamespace(session_data={"session_state": {}})
+    )
+
+    for reply in ("đừng tạo", "dừng", "ok, không!"):
+        run = RunAgentInput.model_validate(
+            {
+                **base,
+                "messages": [
+                    {"id": "m1", "role": "user", "content": "tạo bill"},
+                    {
+                        "id": "m2",
+                        "role": "assistant",
+                        "content": "Mình sẽ tạo bill 200.000đ. Bạn xác nhận tạo không?",
+                    },
+                    {"id": "m3", "role": "user", "content": reply},
+                ],
+            }
+        )
+        await prepare_agent_run(agent, run)
+        assert agent._write_confirmed is False, reply
+
+
+@pytest.mark.asyncio
+async def test_write_gate_stays_blocked_for_retryable_tool_plan_after_ok() -> None:
+    agent = Mock()
+    agent.aget_session = AsyncMock(
+        return_value=SimpleNamespace(
+            session_data={
+                "session_state": {
+                    "execution_state": {
+                        "pending_action": {
+                            "type": "retryable_tool_plan",
+                            "reason": "timeout",
+                            "payload": {
+                                "failed_tool": "list_expenses",
+                                "failed_args": {},
+                            },
+                            "attempts": 1,
+                            "max_attempts": 5,
+                        }
+                    }
+                }
+            }
+        )
+    )
+
+    prepared = await prepare_agent_run(
+        agent,
+        _make_run_input(state={"tenant_id": "tenant-123"}, content="ok"),
+    )
+
+    assert prepared.execution_state.pending_action is not None
+    assert agent._write_confirmed is False
 
 
 @pytest.mark.asyncio

@@ -15,6 +15,7 @@ from courtpay_mcp.repositories.member_repo import MemberRepo
 from courtpay_mcp.tools._authorization import (
     authorize_creator_or_admin,
     is_tenant_admin,
+    require_active_member,
 )
 from courtpay_mcp.tools._expense_members import (
     _apply_line_item_discounts,
@@ -40,6 +41,106 @@ from courtpay_mcp.tools._expense_validation import (
     validate_participant_list,
 )
 from courtpay_mcp.tools._response import ok
+
+
+def _preview_simple_shares(
+    *,
+    total_amount: int,
+    participant_names: list[str],
+    split_type: str,
+    custom_splits: dict[str, int] | None,
+    member_name_map: dict[str, uuid.UUID],
+) -> list[dict]:
+    """Compute the same per-member shares the single-line write will create."""
+    participants_by_name = {name: member_name_map[name] for name in participant_names}
+    participant_ids = [str(participants_by_name[name]) for name in participant_names]
+    normalized_custom_splits = _normalize_split_mapping(
+        participants_by_name, custom_splits
+    )
+    shares_by_id = calculate_shares(
+        total_amount,
+        participant_ids,
+        split_type,
+        normalized_custom_splits,
+    )
+    return [
+        {"name": name, "amount": shares_by_id[str(participants_by_name[name])]}
+        for name in participant_names
+    ]
+
+
+def _preview_line_item_shares(
+    normalized_line_items: list[dict],
+    member_name_map: dict[str, uuid.UUID],
+) -> tuple[list[dict], list[dict]]:
+    """Compute per-line and aggregate shares with the write path's helpers.
+
+    Line discounts are spread over the shares exactly as
+    ``create_multi_line_expense`` does, so the preview numbers match the rows
+    persisted after confirmation.
+    """
+    prepared_items: list[dict] = []
+    share_maps: list[dict[str, int]] = []
+    names_by_line: list[dict[str, str]] = []
+    names_by_id: dict[str, str] = {}
+
+    for item in normalized_line_items:
+        participant_names = item["participant_names"]
+        participants_by_name = {
+            name: member_name_map[name] for name in participant_names
+        }
+        participant_ids = [
+            str(participants_by_name[name]) for name in participant_names
+        ]
+        normalized_custom_splits = _normalize_split_mapping(
+            participants_by_name, item.get("custom_splits")
+        )
+        normalized_slots = _normalize_split_mapping(
+            participants_by_name, item.get("participant_slots")
+        )
+        line_subtotal = int(item["amount"]) + int(item["discount_amount"])
+        shares_by_id = calculate_shares(
+            line_subtotal,
+            participant_ids,
+            item["split_type"],
+            normalized_custom_splits,
+            slots=normalized_slots,
+        )
+        prepared_items.append({"discount_amount": int(item["discount_amount"])})
+        share_maps.append(shares_by_id)
+        line_names = {
+            pid: name for pid, name in zip(participant_ids, participant_names)
+        }
+        names_by_line.append(line_names)
+        names_by_id.update(line_names)
+
+    adjusted_share_maps = _apply_line_item_discounts(prepared_items, share_maps)
+    line_item_shares: list[dict] = []
+    totals: dict[str, int] = {}
+    for item, adjusted, line_names in zip(
+        normalized_line_items, adjusted_share_maps, names_by_line
+    ):
+        line_shares: list[dict] = []
+        for pid, amount in adjusted.items():
+            name = line_names.get(pid) or names_by_id[pid]
+            totals[pid] = totals.get(pid, 0) + amount
+            line_shares.append({"name": name, "amount": amount})
+        line_item_shares.append(
+            {
+                "description": item["description"],
+                "quantity": float(item["quantity"]),
+                "unit_price": item["unit_price"],
+                "discount_amount": item["discount_amount"],
+                "amount": item["amount"],
+                "shares": line_shares,
+            }
+        )
+
+    aggregate_shares = [
+        {"name": names_by_id[pid], "amount": amount}
+        for pid, amount in totals.items()
+    ]
+    return aggregate_shares, line_item_shares
 
 
 async def validate_cash_out(
@@ -114,12 +215,54 @@ async def validate_cash_out(
         "notes": notes,
     }
 
+    line_items_total = sum(int(item["amount"]) for item in normalized_line_items)
+    shares_withheld = (
+        bool(normalized_line_items)
+        and line_items_total != computed_total
+        and not errors
+        and not missing_members
+        and computed_total > 0
+    )
+    if shares_withheld:
+        warnings.append(
+            f"Preview shares withheld: line items total {line_items_total} VND does not match "
+            f"computed_total {computed_total} VND. Re-validate corrected line items that add up "
+            "to the payable total, or validate the net-only draft (total_amount + participants, "
+            "without line_items), before asking the user to confirm."
+        )
+
+    draft_shares: list[dict] = []
+    line_item_shares: list[dict] = []
+    if (
+        not errors
+        and not missing_members
+        and computed_total > 0
+        and not shares_withheld
+    ):
+        try:
+            if normalized_line_items:
+                draft_shares, line_item_shares = _preview_line_item_shares(
+                    normalized_line_items, member_name_map
+                )
+            else:
+                draft_shares = _preview_simple_shares(
+                    total_amount=computed_total,
+                    participant_names=normalized_participants,
+                    split_type=split_type,
+                    custom_splits=custom_splits,
+                    member_name_map=member_name_map,
+                )
+        except ValueError as exc:
+            errors.append(f"Split calculation error: {exc}")
+
     return {
         "ok": len(errors) == 0 and len(missing_members) == 0,
         "missing_members": missing_members,
         "computed_total": computed_total,
         "errors": errors,
         "warnings": warnings,
+        "shares": draft_shares,
+        "line_item_shares": line_item_shares,
         "normalized_draft": normalized_draft,
     }
 
@@ -358,14 +501,14 @@ async def _authorize_expense_creation(
     """Allow only the creator or an admin/owner to create an expense."""
     if not requester_member_id:
         return
-    requester_uuid = uuid.UUID(requester_member_id)
-    if created_by.id == requester_uuid:
+    denial = "Access denied: only the creator or admins/owners can create expenses."
+    requester_member = await require_active_member(
+        repo, tenant_uuid, requester_member_id, denial
+    )
+    if created_by.id == requester_member.id:
         return
-    requester_member = await repo.get_by_id(requester_uuid)
     if not is_tenant_admin(requester_member, tenant_uuid):
-        raise ValueError(
-            "Access denied: only the creator or admins/owners can create expenses."
-        )
+        raise ValueError(denial)
 
 
 async def create_multi_line_expense(

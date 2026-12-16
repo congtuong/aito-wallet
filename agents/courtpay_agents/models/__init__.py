@@ -21,6 +21,7 @@ from courtpay_agents.models import telegram_link_token  # noqa: F401
 from courtpay_agents.models import tenant  # noqa: F401
 from courtpay_agents.models import tenant_member  # noqa: F401
 from courtpay_agents.models import tenant_telegram_group  # noqa: F401
+from courtpay_agents.models import tool_call_example  # noqa: F401
 from courtpay_agents.models import transfer  # noqa: F401
 from courtpay_agents.models import user  # noqa: F401
 from courtpay_agents.models import user_api_key  # noqa: F401

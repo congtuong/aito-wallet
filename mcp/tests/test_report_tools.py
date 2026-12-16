@@ -1,7 +1,7 @@
 """TDD tests for report tools — structured JSON responses."""
 import uuid
 import pytest
-from courtpay_mcp.tools.report_tools import get_summary, get_debts, get_monthly_report
+from courtpay_mcp.tools.report_tools import get_summary, get_monthly_report
 
 
 @pytest.mark.asyncio
@@ -17,7 +17,8 @@ async def test_get_summary_totals(db_session):
     await db_session.flush()
 
     member = TenantMember(tenant_id=tenant.id, name="Alice", balance=0)
-    db_session.add(member)
+    bob = TenantMember(tenant_id=tenant.id, name="Bob", balance=0)
+    db_session.add_all([member, bob])
     await db_session.flush()
 
     topup = Transfer(
@@ -25,6 +26,18 @@ async def test_get_summary_totals(db_session):
         amount=100000, status="completed", source="manual", created_by=member.id,
     )
     db_session.add(topup)
+    db_session.add(
+        Transfer(
+            tenant_id=tenant.id, from_member_id=member.id, to_member_id=bob.id,
+            amount=30000, status="completed", source="manual", created_by=member.id,
+        )
+    )
+    db_session.add(
+        Transfer(
+            tenant_id=tenant.id, from_member_id=member.id, to_member_id=bob.id,
+            amount=20000, status="pending", source="manual", created_by=member.id,
+        )
+    )
 
     cash_out = CashOut(
         tenant_id=tenant.id, created_by=member.id, paid_by=member.id,
@@ -46,6 +59,22 @@ async def test_get_summary_totals(db_session):
     db_session.add(split)
     await db_session.flush()
 
+    # Cancelled money must not inflate the flow, and an expense still open is
+    # spending the summary has to surface next to the closed one.
+    db_session.add(
+        Transfer(
+            tenant_id=tenant.id, from_member_id=member.id, to_member_id=member.id,
+            amount=50000, status="cancelled", source="manual", created_by=member.id,
+        )
+    )
+    db_session.add(
+        CashOut(
+            tenant_id=tenant.id, created_by=member.id, paid_by=member.id,
+            title="Court rent", category="court", total_amount=40000, status="open",
+        )
+    )
+    await db_session.flush()
+
     result = await get_summary(db_session, str(tenant.id))
 
     assert result["success"] is True
@@ -53,33 +82,11 @@ async def test_get_summary_totals(db_session):
     assert result["data"]["total_cash_outs"] == 60000
     assert len(result["data"]["categories"]) == 1
     assert result["data"]["categories"][0]["category"] == "booking"
-
-
-@pytest.mark.asyncio
-async def test_get_debts_simplification(db_session):
-    """get_debts returns {success, data: {debts: [{from_name, to_name, amount}]}}."""
-    from courtpay_mcp.models.tenant import Tenant
-    from courtpay_mcp.models.tenant_member import TenantMember
-
-    tenant = Tenant(name="Test Court", invite_code="TEST123")
-    db_session.add(tenant)
-    await db_session.flush()
-
-    alice = TenantMember(tenant_id=tenant.id, name="Alice", balance=100000)
-    bob = TenantMember(tenant_id=tenant.id, name="Bob", balance=-50000)
-    charlie = TenantMember(tenant_id=tenant.id, name="Charlie", balance=-50000)
-    db_session.add_all([alice, bob, charlie])
-    await db_session.flush()
-
-    result = await get_debts(db_session, str(tenant.id))
-
-    assert result["success"] is True
-    debts = result["data"]["debts"]
-    assert len(debts) == 2
-    names = {(d["from_name"], d["to_name"]) for d in debts}
-    assert ("Bob", "Alice") in names
-    assert ("Charlie", "Alice") in names
-    assert all(d["amount"] == 50000 for d in debts)
+    # Transfers count completed member-to-member movement only: topups are
+    # already in total_topups, and pending/cancelled transfers are excluded.
+    assert result["data"]["total_transfers"] == 30000
+    assert result["data"]["total_cash_outs_unsettled"] == 40000
+    assert result["data"]["cash_outs_unsettled_count"] == 1
 
 
 @pytest.mark.asyncio
@@ -94,7 +101,8 @@ async def test_get_monthly_report_breakdown(db_session):
     await db_session.flush()
 
     member = TenantMember(tenant_id=tenant.id, name="Alice", balance=0)
-    db_session.add(member)
+    bob = TenantMember(tenant_id=tenant.id, name="Bob", balance=0)
+    db_session.add_all([member, bob])
     await db_session.flush()
 
     topup = Transfer(
@@ -102,6 +110,12 @@ async def test_get_monthly_report_breakdown(db_session):
         amount=100000, status="completed", source="manual", created_by=member.id,
     )
     db_session.add(topup)
+    db_session.add(
+        Transfer(
+            tenant_id=tenant.id, from_member_id=member.id, to_member_id=bob.id,
+            amount=30000, status="completed", source="manual", created_by=member.id,
+        )
+    )
     await db_session.flush()
 
     result = await get_monthly_report(db_session, str(tenant.id))
@@ -110,4 +124,61 @@ async def test_get_monthly_report_breakdown(db_session):
     assert len(result["data"]["months"]) >= 1
     month = result["data"]["months"][0]
     assert month["topups"] == 100000
+    assert month["transfers"] == 30000
     assert "month" in month
+
+
+@pytest.mark.asyncio
+async def test_monthly_report_counts_unsettled_and_skips_cancelled(db_session):
+    """A month reports open expenses next to closed ones and ignores cancels."""
+    from courtpay_mcp.models.tenant import Tenant
+    from courtpay_mcp.models.tenant_member import TenantMember
+    from courtpay_mcp.models.transfer import Transfer
+    from courtpay_mcp.models.cash_out import CashOut
+
+    tenant = Tenant(name="Test Court", invite_code="TEST123")
+    db_session.add(tenant)
+    await db_session.flush()
+
+    member = TenantMember(tenant_id=tenant.id, name="Alice", balance=0)
+    bob = TenantMember(tenant_id=tenant.id, name="Bob", balance=0)
+    db_session.add_all([member, bob])
+    await db_session.flush()
+
+    db_session.add_all(
+        [
+            Transfer(
+                tenant_id=tenant.id, from_member_id=None, to_member_id=member.id,
+                amount=100000, status="completed", source="manual", created_by=member.id,
+            ),
+            Transfer(
+                tenant_id=tenant.id, from_member_id=member.id, to_member_id=bob.id,
+                amount=30000, status="completed", source="manual", created_by=member.id,
+            ),
+            Transfer(
+                tenant_id=tenant.id, from_member_id=member.id, to_member_id=bob.id,
+                amount=20000, status="pending", source="manual", created_by=member.id,
+            ),
+            Transfer(
+                tenant_id=tenant.id, from_member_id=member.id, to_member_id=member.id,
+                amount=50000, status="cancelled", source="manual", created_by=member.id,
+            ),
+            CashOut(
+                tenant_id=tenant.id, created_by=member.id, paid_by=member.id,
+                title="Booking", category="booking", total_amount=60000, status="closed",
+            ),
+            CashOut(
+                tenant_id=tenant.id, created_by=member.id, paid_by=member.id,
+                title="Court", category="court", total_amount=40000, status="open",
+            ),
+        ]
+    )
+    await db_session.flush()
+
+    months = (await get_monthly_report(db_session, str(tenant.id)))["data"]["months"]
+
+    assert len(months) == 1
+    month = months[0]
+    assert month["cash_outs"] == 60000
+    assert month["cash_outs_unsettled"] == 40000
+    assert month["transfers"] == 30000

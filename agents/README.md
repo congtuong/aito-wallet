@@ -16,17 +16,17 @@ AI agent service with MCP tools integration for badminton expense management.
 
 ## How a turn works
 
-1. `app/agent/routing.py` classifies the message against a keyword
+1. `courtpay_agents/agent/routing.py` classifies the message against a keyword
    table (diacritic-insensitive). The winning module decides which
    tools are exposed and which operating rules are injected.
-2. `app/agent/factory.py` builds the agent with only those tools
+2. `courtpay_agents/agent/factory.py` builds the agent with only those tools
    (`MCPTools(include_tools=...)`, intersected with the tool catalogue
    the MCP server really offers) and a lean system prompt.
 3. The model calls a tool, then answers.
 4. The reflection runs in the background: the turn is summarised into
    the user's profile and into the vector store.
 
-The module skills live in `app/agent/skills/module-*/SKILL.md`:
+The module skills live in `courtpay_agents/agent/skills/module-*/SKILL.md`:
 `allowed-tools` in the frontmatter is the module's tool list, the body
 is its operating rules. The router reads both — do not duplicate them
 in code.
@@ -61,6 +61,26 @@ or for a human review instead.
 `scripts/simulate_user_cases.py` is the older runner over the same
 corpus; `scripts/measure_chat_latency.py` reports the latency of a real
 turn.
+
+### Architecture A/B: single agent vs team
+
+The harness drives the AG-UI endpoint, which is the single agent, so it
+cannot compare architectures. `courtpay_agents/arch_eval/` does that at
+the factory level: 100 read-only turns built from the tenant's real
+members, expenses, events and recurring rows, each with its expected
+tool, required arguments, cross-module groups and facts the answer must
+contain. Both arms run through the same read-only allowlist; arm A is
+the production path (`prepare_chat_run` + `arun`), arm B the route-mode
+team. The result file is a checkpoint: a killed run resumes where it
+stopped.
+
+```bash
+EVAL_TENANT_ID=... EVAL_USER_ID=... \
+uv run python -m courtpay_agents.arch_eval.runner --limit 10
+```
+
+Grading is deterministic (`arch_eval/grader.py`): provider failures are
+reported and excluded, never scored as a wrong pick.
 
 ## Installation
 

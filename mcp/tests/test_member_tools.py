@@ -104,6 +104,42 @@ async def test_get_balance_not_found(db_session):
 
 
 @pytest.mark.asyncio
+async def test_get_balance_without_a_name_is_the_caller(db_session):
+    """'số dư của mình' needs no name: identity comes from the request context.
+
+    The caller may not know their own display name, and listing members just to
+    find that row is how the balance turn picked list_members instead.
+    """
+    from courtpay_mcp.models.tenant import Tenant
+    from courtpay_mcp.models.tenant_member import TenantMember
+    from courtpay_mcp.tenant_context import member_id_var, tenant_id_var
+
+    tenant = Tenant(name="Test Court", invite_code="TEST123")
+    db_session.add(tenant)
+    await db_session.flush()
+
+    alice = TenantMember(tenant_id=tenant.id, name="Alice", balance=-30000)
+    bob = TenantMember(tenant_id=tenant.id, name="Bob", balance=30000)
+    db_session.add_all([alice, bob])
+    await db_session.flush()
+
+    tenant_tok = tenant_id_var.set(str(tenant.id))
+    member_tok = member_id_var.set(str(alice.id))
+    try:
+        for identifier in (None, "me", "tôi"):
+            result = await get_balance(db_session, str(tenant.id), identifier)
+            assert result["data"]["id"] == str(alice.id)
+            assert result["data"]["balance"] == -30000
+    finally:
+        tenant_id_var.reset(tenant_tok)
+        member_id_var.reset(member_tok)
+
+    # A real name still resolves to that other member.
+    other = await get_balance(db_session, str(tenant.id), "Bob")
+    assert other["data"]["id"] == str(bob.id)
+
+
+@pytest.mark.asyncio
 async def test_add_member_returns_structured(db_session):
     """add_member returns {success, data: {id, name, balance, role}}."""
     from courtpay_mcp.models.tenant import Tenant
@@ -293,6 +329,16 @@ async def test_remove_member_returns_structured(db_session):
     assert result["data"]["name"] == "Alice"
     assert result["data"]["removed"] is True
     assert result["data"]["id"] == str(member.id)
+    await db_session.refresh(member)
+    assert member.archived_at is not None
+    assert member.archived_reason == "user_requested"
+    assert member.auth_version == 1
+    from sqlalchemy import select
+    from courtpay_mcp.models.activity_log import ActivityLog
+    audit = (await db_session.execute(select(ActivityLog))).scalars().one()
+    assert audit.action == "archived"
+    assert audit.entity_id == member.id
+    assert audit.changes["reason"] == "user_requested"
 
 
 @pytest.mark.asyncio

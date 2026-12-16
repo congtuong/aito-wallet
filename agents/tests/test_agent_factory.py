@@ -63,8 +63,14 @@ async def test_create_agent_with_user_api_key(db_session, mock_mcp_tools, tenant
         assert call_kwargs["model"] == mock_model
         assert call_kwargs["tools"] == [mock_mcp_tools]
         pre_hooks = call_kwargs["pre_hooks"]
-        assert len(pre_hooks) == 1
+        assert len(pre_hooks) == 2
         assert any(isinstance(hook, PromptInjectionGuardrail) for hook in pre_hooks)
+        # Second hook: the per-turn ledger that blocks a repeated identical
+        # call (hard-04 ran list_expenses three times in one turn).
+        assert any(
+            getattr(hook, "__name__", "") == "reset_tool_call_ledger"
+            for hook in pre_hooks
+        )
         # The instructions carry the rules of the routed module; the
         # routing itself happens in code.
         assert len(call_kwargs["instructions"]) == 1

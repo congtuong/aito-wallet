@@ -7,7 +7,7 @@ from courtpay_mcp.tools.transfer_tools import (
     create_transfer,
     list_transfers,
     delete_transfer,
-    get_debt_summary,
+    get_open_transfers_by_status,
 )
 
 
@@ -254,8 +254,8 @@ async def test_delete_transfer_not_found(db_session):
 
 
 @pytest.mark.asyncio
-async def test_get_debt_summary_returns_structured(db_session):
-    """get_debt_summary returns {success, message, data: {pending, progressing, total_owed}}."""
+async def test_get_open_transfers_by_status_returns_structured(db_session):
+    """Returns {success, message, data: {pending, progressing, partially_paid, total_open}}."""
     from courtpay_mcp.models.tenant import Tenant
     from courtpay_mcp.models.tenant_member import TenantMember
 
@@ -263,14 +263,74 @@ async def test_get_debt_summary_returns_structured(db_session):
     db_session.add(tenant)
     await db_session.flush()
 
-    result = await get_debt_summary(db_session, str(tenant.id))
+    result = await get_open_transfers_by_status(db_session, str(tenant.id))
 
     assert result["success"] is True
     assert "pending" in result["data"]
     assert "progressing" in result["data"]
-    assert "total_owed" in result["data"]
+    assert "total_open" in result["data"]
     assert result["data"]["pending"]["count"] == 0
     assert result["data"]["pending"]["total"] == 0
+
+
+@pytest.mark.asyncio
+async def test_get_open_transfers_by_status_counts_every_open_status(db_session):
+    """Per-transfer totals: pending + progressing + partially paid leftovers.
+
+    A partially paid 100k transfer with 60k paid still holds 40k open. This
+    tool counts transfers one by one; netting a pair is get_pairwise_debts'
+    job, so no netted balance figure belongs in this payload.
+    """
+    import uuid as _uuid
+
+    from courtpay_mcp.models.tenant import Tenant
+    from courtpay_mcp.models.tenant_member import TenantMember
+    from courtpay_mcp.models.transfer import Transfer
+
+    tenant = Tenant(name="Test Court", invite_code="TEST123")
+    db_session.add(tenant)
+    await db_session.flush()
+
+    alice = TenantMember(tenant_id=tenant.id, name="Alice", balance=-40000)
+    bob = TenantMember(tenant_id=tenant.id, name="Bob", balance=40000)
+    db_session.add_all([alice, bob])
+    await db_session.flush()
+
+    db_session.add_all(
+        [
+            Transfer(
+                tenant_id=tenant.id, from_member_id=alice.id, to_member_id=bob.id,
+                amount=100000, paid_amount=60000, status="partially_paid",
+                source="manual", created_by=alice.id,
+            ),
+            Transfer(
+                tenant_id=tenant.id, from_member_id=alice.id, to_member_id=bob.id,
+                amount=70000, paid_amount=0, status="pending",
+                source="manual", created_by=alice.id,
+            ),
+            Transfer(
+                tenant_id=tenant.id, from_member_id=alice.id, to_member_id=bob.id,
+                amount=50000, paid_amount=0, status="cancelled",
+                source="manual", created_by=alice.id,
+            ),
+            Transfer(
+                tenant_id=tenant.id, from_member_id=alice.id, to_member_id=bob.id,
+                amount=30000, paid_amount=0, status="progressing",
+                source="manual", created_by=alice.id,
+            ),
+        ]
+    )
+    await db_session.flush()
+
+    result = await get_open_transfers_by_status(db_session, str(tenant.id))
+
+    data = result["data"]
+    assert data["partially_paid"] == {"count": 1, "total": 40000}
+    assert data["pending"]["total"] == 70000
+    assert data["progressing"]["total"] == 30000
+    # 140000 open, not the cancelled 50000, and no netted figure in this payload.
+    assert data["total_open"] == 140000
+    assert "total_owed" not in data and "net_deficit" not in data
 
 
 @pytest.mark.asyncio

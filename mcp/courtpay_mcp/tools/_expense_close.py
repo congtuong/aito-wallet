@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from courtpay_mcp.repositories.cash_out_repo import CashOutRepo
 from courtpay_mcp.repositories.member_repo import MemberRepo
-from courtpay_mcp.tools._authorization import is_tenant_admin
+from courtpay_mcp.tools._authorization import is_tenant_admin, require_active_member
 from courtpay_mcp.tools._response import ok
 from sqlalchemy.ext.asyncio import AsyncSession
 from typing import Any
@@ -25,14 +25,16 @@ async def _authorize_expense_close(
     """
     if not requester_member_id:
         return False
-    requester_uuid = uuid.UUID(requester_member_id)
-    member_repo = MemberRepo(db)
-    requester_member = await member_repo.get_by_id(requester_uuid)
+    denial = "Access denied: only the creator, payer, or admins/owners can close this expense."
+    requester_member = await require_active_member(
+        MemberRepo(db), tenant_uuid, requester_member_id, denial
+    )
+    requester_uuid = requester_member.id
     is_admin = is_tenant_admin(requester_member, tenant_uuid)
     if cash_out.created_by == requester_uuid or cash_out.paid_by == requester_uuid:
         return is_admin
     if not is_admin:
-        raise ValueError("Access denied: only the creator, payer, or admins/owners can close this expense.")
+        raise ValueError(denial)
     return True
 
 def _build_transfer_list(transfers, member_names: dict) -> list[dict]:

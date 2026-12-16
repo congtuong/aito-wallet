@@ -4,12 +4,33 @@ Which account the money goes to — the tenant's default, the member's own,
 or one given explicitly — and the QR built from it.
 """
 
+import uuid
+
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from courtpay_mcp.models.settlement import SettlementBatch
 from courtpay_mcp.models.tenant_member import TenantMember
 from courtpay_mcp.models.bank_config import BankConfig
 from courtpay_mcp.tools._bankqr import build_bank_qr_payload, get_bank_name
+from courtpay_mcp.tools._response import fail
+
+
+async def _validate_bank_config_id(
+    db: AsyncSession,
+    tenant_uuid: uuid.UUID,
+    bank_config_id: str | None,
+) -> dict | None:
+    """Reject a bank config that is malformed or belongs to another tenant."""
+    if not bank_config_id:
+        return None
+    try:
+        config_uuid = uuid.UUID(str(bank_config_id))
+    except (TypeError, ValueError):
+        return fail("Invalid bank_config_id.")
+    config = await db.get(BankConfig, config_uuid)
+    if not config or config.tenant_id != tenant_uuid:
+        return fail("Bank config not found in this group.")
+    return None
 
 async def _resolve_bank_details(
     db: AsyncSession,
@@ -52,7 +73,7 @@ async def _resolve_explicit_bank_details(
     if not batch.bank_config_id:
         return None
     config = await db.get(BankConfig, batch.bank_config_id)
-    if not config:
+    if not config or config.tenant_id != batch.tenant_id:
         return None
     return _bank_details_payload(
         config.bank_bin,

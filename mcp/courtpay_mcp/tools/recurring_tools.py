@@ -635,7 +635,7 @@ async def execute_recurring(
             "category": recurring.category,
             "total_amount": cash_out.total_amount,
             "paid_by_name": paid_by.name,
-            "status": "open",
+            "status": cash_out.status,
             "source_recurring_id": recurring_id,
         },
     )

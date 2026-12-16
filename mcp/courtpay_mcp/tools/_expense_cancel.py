@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from courtpay_mcp.repositories.cash_out_repo import CashOutRepo
 from courtpay_mcp.repositories.member_repo import MemberRepo
-from courtpay_mcp.tools._authorization import is_tenant_admin
+from courtpay_mcp.tools._authorization import is_tenant_admin, require_active_member
 from courtpay_mcp.tools._response import ok
 from sqlalchemy.ext.asyncio import AsyncSession
 from typing import Any
@@ -22,11 +22,12 @@ async def _authorize_expense_cancel(
     """RBAC guard: only an admin/owner may cancel a closed expense."""
     if not requester_member_id:
         return
-    member_repo = MemberRepo(db)
-    requester_uuid = uuid.UUID(requester_member_id)
-    requester_member = await member_repo.get_by_id(requester_uuid)
+    denial = "Access denied: only admins or owners can cancel expenses."
+    requester_member = await require_active_member(
+        MemberRepo(db), tenant_uuid, requester_member_id, denial
+    )
     if not is_tenant_admin(requester_member, tenant_uuid):
-        raise ValueError("Access denied: only admins or owners can cancel expenses.")
+        raise ValueError(denial)
 
 async def _assert_no_completed_cancellation_transfers(
     db: AsyncSession,
@@ -111,13 +112,14 @@ async def _authorize_expense_delete(
     """RBAC guard: only the creator or an admin/owner may delete an expense."""
     if not requester_member_id:
         return
-    requester_uuid = uuid.UUID(requester_member_id)
-    if cash_out.created_by == requester_uuid:
+    denial = "Access denied: only the creator or admins/owners can delete this expense."
+    requester_member = await require_active_member(
+        MemberRepo(db), tenant_uuid, requester_member_id, denial
+    )
+    if cash_out.created_by == requester_member.id:
         return
-    member_repo = MemberRepo(db)
-    requester_member = await member_repo.get_by_id(requester_uuid)
     if not is_tenant_admin(requester_member, tenant_uuid):
-        raise ValueError("Access denied: only the creator or admins/owners can delete this expense.")
+        raise ValueError(denial)
 
 async def _delete_expense_rows(db: AsyncSession, cash_out_uuid: uuid.UUID) -> None:
     """Delete the cash out, its line items and their splits."""

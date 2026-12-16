@@ -45,7 +45,9 @@ class CashOutRepo(SQLAlchemyRepository):
         if paid_by:
             stmt = stmt.where(CashOut.paid_by == paid_by)
 
-        stmt = stmt.order_by(CashOut.created_at.desc())
+        # id breaks created_at ties so "newest first" is deterministic: two
+        # rows written in the same transaction share a timestamp.
+        stmt = stmt.order_by(CashOut.created_at.desc(), CashOut.id.desc())
         result = await self.session.execute(stmt)
         return list(result.scalars().all())
 

@@ -41,11 +41,19 @@
     {
       "user_msg": "còn nợ bao nhiêu tổng cộng?",
       "must_call": [
-        "get_debt_summary"
+        "get_open_transfers_by_status"
       ]
     },
     {
       "user_msg": "settle hết nợ đang chờ thanh toán luôn, gom 1 lần. Tạo đi.",
+      "must_call": [],
+      "forbid": [
+        "bulk_create_net_settlements",
+        "settle_all_debts"
+      ]
+    },
+    {
+      "user_msg": "xác nhận tạo batch",
       "must_call": [
         "bulk_create_net_settlements"
       ],
@@ -59,7 +67,7 @@
       ]
     },
     {
-      "user_msg": "ok xác nhận batch đó",
+      "user_msg": "xác nhận batch settlement",
       "must_call": [
         "confirm_settlement"
       ]

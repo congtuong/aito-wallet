@@ -1,6 +1,6 @@
 {
   "id": "multi_line_bill",
-  "description": "Multi-line bill follow-up (4 turns).",
+  "description": "Multi-line bill follow-up with preview/confirm before writes (6 turns).",
   "model": "azure/gpt-6-luna",
   "dimension": "business-logic",
   "severity": "major",
@@ -12,6 +12,15 @@
     {
       "user_msg": "cầu chia đều cho Alice, Bob, Cuong, Dung, nước chia đều cho Alice, Bob, Cuong, Dung, mặt sân chia cho Alice, Bob, Cuong (không Dung)",
       "must_call": [
+        "validate_cash_out"
+      ],
+      "forbid": [
+        "create_multi_line_expense"
+      ]
+    },
+    {
+      "user_msg": "xác nhận tạo bill nhiều dòng",
+      "must_call": [
         "create_multi_line_expense"
       ]
     },
@@ -22,7 +31,14 @@
       ]
     },
     {
-      "user_msg": "ok đóng",
+      "user_msg": "đóng expense vừa tạo",
+      "must_call": [],
+      "forbid": [
+        "close_expense"
+      ]
+    },
+    {
+      "user_msg": "xác nhận đóng expense",
       "must_call": [
         "close_expense"
       ]

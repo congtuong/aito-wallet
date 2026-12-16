@@ -6,85 +6,7 @@ from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 from courtpay_mcp.models.cash_out import CashOut
 from courtpay_mcp.models.transfer import Transfer
-from courtpay_mcp.models.tenant_member import TenantMember
 from courtpay_mcp.tools._response import ok
-
-
-def _split_balances_by_sign(
-    balances: dict[uuid.UUID, int],
-) -> tuple[list[tuple[uuid.UUID, int]], list[tuple[uuid.UUID, int]]]:
-    """Split member balances into debtors (who owe) and creditors (who are owed)."""
-    debtors = [(mid, -bal) for mid, bal in balances.items() if bal < 0]
-    creditors = [(mid, bal) for mid, bal in balances.items() if bal > 0]
-    return debtors, creditors
-
-
-def _advance_debtor(
-    debtors: list[tuple[uuid.UUID, int]],
-    index: int,
-    debtor_id: uuid.UUID,
-    debtor_owes: int,
-) -> int:
-    """Move past a settled debtor, otherwise keep the remaining amount owed."""
-    if debtor_owes == 0:
-        return index + 1
-    debtors[index] = (debtor_id, debtor_owes)
-    return index
-
-
-def _advance_creditor(
-    creditors: list[tuple[uuid.UUID, int]],
-    index: int,
-    creditor_id: uuid.UUID,
-    creditor_is_owed: int,
-) -> int:
-    """Move past a settled creditor, otherwise keep the remaining amount owed."""
-    if creditor_is_owed == 0:
-        return index + 1
-    creditors[index] = (creditor_id, creditor_is_owed)
-    return index
-
-
-def _settle_debtors(
-    debtors: list[tuple[uuid.UUID, int]],
-    creditors: list[tuple[uuid.UUID, int]],
-    member_names: dict[uuid.UUID, str],
-) -> list[dict]:
-    """Greedily match debtors against creditors to minimize transactions."""
-    simplified = []
-    i = j = 0
-
-    while i < len(debtors) and j < len(creditors):
-        debtor_id, debtor_owes = debtors[i]
-        creditor_id, creditor_is_owed = creditors[j]
-
-        amount = min(debtor_owes, creditor_is_owed)
-
-        if amount > 0:
-            simplified.append({
-                "from_member_id": str(debtor_id),
-                "to_member_id": str(creditor_id),
-                "amount": amount,
-                "from_name": member_names[debtor_id],
-                "to_name": member_names[creditor_id],
-            })
-
-        debtor_owes -= amount
-        creditor_is_owed -= amount
-
-        i = _advance_debtor(debtors, i, debtor_id, debtor_owes)
-        j = _advance_creditor(creditors, j, creditor_id, creditor_is_owed)
-
-    return simplified
-
-
-def simplify_debts(
-    balances: dict[uuid.UUID, int],
-    member_names: dict[uuid.UUID, str],
-) -> list[dict]:
-    """Simplify debt relationships to minimize transactions."""
-    debtors, creditors = _split_balances_by_sign(balances)
-    return _settle_debtors(debtors, creditors, member_names)
 
 
 async def get_summary(db: AsyncSession, tenant_id: str) -> dict:
@@ -106,11 +28,30 @@ async def get_summary(db: AsyncSession, tenant_id: str) -> dict:
     result_cash_outs = await db.execute(stmt_cash_outs)
     total_cash_outs = result_cash_outs.scalar() or 0
 
+    # Completed member-to-member transfers only: topups are already counted in
+    # total_topups, and pending/cancelled transfers are not money moved yet.
     stmt_transfers = select(func.sum(Transfer.amount)).where(
         Transfer.tenant_id == tenant_uuid,
+        Transfer.from_member_id.isnot(None),
+        Transfer.status == "completed",
     )
     result_transfers = await db.execute(stmt_transfers)
     total_transfers = result_transfers.scalar() or 0
+
+    # Cash outs that are not closed yet: real spending the group committed to
+    # but the settlement flow has not turned into transfers. Without this the
+    # summary said "Cash outs: 0" on a tenant holding 1.4M of open expenses,
+    # and the model answered "tổng chi tiêu 0 VND".
+    stmt_open = select(
+        func.coalesce(func.sum(CashOut.total_amount), 0),
+        func.count(CashOut.id),
+    ).where(
+        CashOut.tenant_id == tenant_uuid,
+        CashOut.status.notin_(("closed", "cancelled")),
+    )
+    open_total, open_count = (await db.execute(stmt_open)).one()
+    total_cash_outs_unsettled = int(open_total or 0)
+    cash_outs_unsettled_count = int(open_count or 0)
 
     stmt_categories = (
         select(
@@ -129,32 +70,17 @@ async def get_summary(db: AsyncSession, tenant_id: str) -> dict:
     ]
 
     return ok(
-        f"Topups: {total_topups:,}, Cash outs: {total_cash_outs:,}, Transfers: {total_transfers:,} VND",
+        f"Topups: {total_topups:,}, Cash outs closed: {total_cash_outs:,}, "
+        f"Cash outs not closed: {total_cash_outs_unsettled:,} "
+        f"({cash_outs_unsettled_count}), Transfers: {total_transfers:,} VND",
         {
             "total_topups": total_topups,
             "total_cash_outs": total_cash_outs,
+            "total_cash_outs_unsettled": total_cash_outs_unsettled,
+            "cash_outs_unsettled_count": cash_outs_unsettled_count,
             "total_transfers": total_transfers,
             "categories": categories,
         },
-    )
-
-
-async def get_debts(db: AsyncSession, tenant_id: str) -> dict:
-    """Get simplified debt report."""
-    tenant_uuid = uuid.UUID(tenant_id)
-
-    stmt_members = select(TenantMember).where(TenantMember.tenant_id == tenant_uuid)
-    result_members = await db.execute(stmt_members)
-    members = result_members.scalars().all()
-
-    balances = {m.id: m.balance for m in members}
-    member_names = {m.id: m.name for m in members}
-
-    simplified = simplify_debts(balances, member_names)
-
-    return ok(
-        f"{len(simplified)} debt(s) to settle" if simplified else "No debts to settle",
-        {"debts": simplified},
     )
 
 
@@ -191,7 +117,23 @@ async def get_monthly_report(db: AsyncSession, tenant_id: str) -> dict:
 
     cash_outs_by_month = _sum_amounts_by_month(cash_outs, lambda c: c.total_amount)
 
-    stmt_transfers = select(Transfer).where(Transfer.tenant_id == tenant_uuid)
+    # Unsettled expenses are real spending the month must show: reporting only
+    # closed ones made a month with 1.4M open expenses report 0.
+    stmt_unsettled = select(CashOut).where(
+        CashOut.tenant_id == tenant_uuid,
+        CashOut.status.notin_(("closed", "cancelled")),
+    )
+    result_unsettled = await db.execute(stmt_unsettled)
+    unsettled = result_unsettled.scalars().all()
+
+    unsettled_by_month = _sum_amounts_by_month(unsettled, lambda c: c.total_amount)
+
+    # Completed member-to-member transfers only (matches the summary).
+    stmt_transfers = select(Transfer).where(
+        Transfer.tenant_id == tenant_uuid,
+        Transfer.from_member_id.isnot(None),
+        Transfer.status == "completed",
+    )
     result_transfers = await db.execute(stmt_transfers)
     transfers = result_transfers.scalars().all()
 
@@ -200,6 +142,7 @@ async def get_monthly_report(db: AsyncSession, tenant_id: str) -> dict:
     all_months = (
         set(topups_by_month.keys())
         | set(cash_outs_by_month.keys())
+        | set(unsettled_by_month.keys())
         | set(transfers_by_month.keys())
     )
 
@@ -208,6 +151,7 @@ async def get_monthly_report(db: AsyncSession, tenant_id: str) -> dict:
             "month": month.strftime("%B %Y"),
             "topups": topups_by_month.get(month, 0),
             "cash_outs": cash_outs_by_month.get(month, 0),
+            "cash_outs_unsettled": unsettled_by_month.get(month, 0),
             "transfers": transfers_by_month.get(month, 0),
         }
         for month in sorted(all_months)

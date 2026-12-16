@@ -1,6 +1,6 @@
 {
   "id": "transfer_qr_review",
-  "description": "The requester's own pending transfer: list it, make the QR, report the payment, approve it.",
+  "description": "The requester's own pending transfer: list it, make the QR, preview/confirm the report, preview/confirm approval.",
   "model": "azure/gpt-6-luna",
   "dimension": "state-transitions",
   "severity": "major",
@@ -19,12 +19,26 @@
     },
     {
       "user_msg": "tôi đã chuyển khoản rồi",
+      "must_call": [],
+      "forbid": [
+        "request_payment_review"
+      ]
+    },
+    {
+      "user_msg": "xác nhận đã chuyển",
       "must_call": [
         "request_payment_review"
       ]
     },
     {
-      "user_msg": "xác nhận đã nhận",
+      "user_msg": "ok nhận rồi",
+      "must_call": [],
+      "forbid": [
+        "approve_payment_review"
+      ]
+    },
+    {
+      "user_msg": "xác nhận duyệt",
       "must_call": [
         "approve_payment_review"
       ]

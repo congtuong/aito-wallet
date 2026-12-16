@@ -442,8 +442,8 @@ async def test_handle_text_message_recoverable_stream_failure_returns_clean_erro
             for call in mock_update.message.reply_text.await_args_list
             if call.args
         ]
-        # The tool-progress transcript is gone: no reply mentions the tool.
-        assert not any("add_member" in text for text in replies)
+        # The streamed tool progress must name the tool the bot called.
+        assert any("add_member" in text for text in replies)
         final_error_text = replies[-1]
         assert "404" not in final_error_text
         assert "có lỗi xảy ra" in final_error_text.lower()

@@ -20,7 +20,7 @@
       }
     }
   ],
-  "notes": "Two members match EVA, so the assistant has to ask before it adds anybody. The user then says they want a NEW member, which resolves it. The last turn may re-issue the add: the backend rejects the duplicate, so no second EVA is created, but re-issuing a mutation that just happened is a wart worth a product ticket (see the harness report).",
+  "notes": "Two members match EVA, so the assistant has to ask before it adds anybody. The user then clarifies they want a NEW member and supplies a phone; the assistant still previews the write and waits for an explicit confirmation.",
   "turns": [
     {
       "user_msg": "thêm EVA vào nhóm",
@@ -33,14 +33,28 @@
     },
     {
       "user_msg": "à ý tôi là thêm mới tên EVA",
-      "must_call": [
+      "must_call": [],
+      "forbid": [
         "add_member"
+      ],
+      "answer_must_contain": [
+        "EVA"
       ]
     },
     {
       "user_msg": "ok thêm đi, 0901112222",
+      "must_call": [],
+      "forbid": [
+        "add_member"
+      ],
       "answer_must_contain": [
         "EVA"
+      ]
+    },
+    {
+      "user_msg": "xác nhận thêm EVA",
+      "must_call": [
+        "add_member"
       ]
     },
     {

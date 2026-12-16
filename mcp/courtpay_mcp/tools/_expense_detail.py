@@ -8,7 +8,7 @@ from __future__ import annotations
 from collections import defaultdict
 from courtpay_mcp.repositories.cash_out_repo import CashOutRepo
 from courtpay_mcp.repositories.member_repo import MemberRepo
-from courtpay_mcp.tools._response import ok
+from courtpay_mcp.tools._response import fail, ok
 from sqlalchemy.ext.asyncio import AsyncSession
 from typing import Any
 import uuid
@@ -31,8 +31,9 @@ async def list_expenses(
     paid_by_id = None
     if paid_by_name:
         m = await _resolve_member(member_repo, tenant_uuid, paid_by_name)
-        if m:
-            paid_by_id = m.id
+        if not m:
+            return fail(f"Payer '{paid_by_name}' not found in this group.")
+        paid_by_id = m.id
 
     cash_outs = await repo.list_by_tenant(
         tenant_uuid,
@@ -41,6 +42,11 @@ async def list_expenses(
         title_search=title_search,
         paid_by=paid_by_id,
     )
+    # Cancelled expenses are records, not spending: listing them by default
+    # let a "chi tiêu gần đây" answer sum money the group never spent. They
+    # are still returned when the caller asks for that status explicitly.
+    if status is None:
+        cash_outs = [co for co in cash_outs if co.status != "cancelled"]
 
     # Resolve member names for paid_by fields
     members = await member_repo.get_by_tenant(tenant_uuid)
@@ -54,6 +60,10 @@ async def list_expenses(
             "total_amount": co.total_amount,
             "status": co.status,
             "paid_by_name": member_names.get(co.paid_by, "Unknown"),
+            # Without a timestamp "khoản chi gần nhất" is a guess: the list
+            # is newest-first, but the model could not see which row that was
+            # and answered from a different expense.
+            "created_at": co.created_at.isoformat() if co.created_at else None,
         }
         for co in cash_outs
     ]
@@ -169,6 +179,9 @@ async def get_expense_detail(
             "paid_by_name": member_names.get(cash_out.paid_by, "Unknown"),
             "created_by_name": member_names.get(cash_out.created_by, "Unknown"),
             "notes": cash_out.notes,
+            "created_at": cash_out.created_at.isoformat()
+            if cash_out.created_at
+            else None,
             "line_items": line_items_data,
             "shares": shares_data,
             "approvals_required": voters // 2 + 1 if voters else 0,

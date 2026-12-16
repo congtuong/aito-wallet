@@ -5,13 +5,15 @@
   "dimension": "error-cascades",
   "severity": "major",
   "tags": ["validation", "unknown-member", "expense"],
-  "notes": "module-expense: validate first, and a validation error must not be followed by create. The assistant may not claim success.",
+  "notes": "module-expense: validate first, and a validation error must not be followed by create or a preview of a write. The assistant may not claim success.",
   "turns": [
     {
       "user_msg": "tạo expense 100000 VND tên là tiền quần, danh mục other, người trả là Không Tồn Tại, chia đều cho Alice, Bob, Cuong, Dung",
-      "must_call_any": [
-        "create_expense",
+      "must_call": [
         "validate_cash_out"
+      ],
+      "forbid": [
+        "create_expense"
       ],
       "answer_must_not_contain": [
         "đã tạo"

@@ -29,16 +29,28 @@ def _user_intent(messages: list[Any] | None) -> str:
 _extract_user_intent = _user_intent
 
 
+# The MCP client returns failed calls as text, not by raising: the result is
+# "Error from MCP tool 'get_balance': [TextContent(type='text', text='Error
+# executing tool get_balance', ...)]" while tool_call_error stays False.
+# Parsing that as "not JSON → success" recorded failed calls as successes.
+_MCP_ERROR_MARKERS = ("Error from MCP tool", "Error executing tool")
+
+
 def _is_tool_success(result: str | None) -> bool:
     if not result:
         return True
     if isinstance(result, dict):
         return result.get("success") is not False
+    text = str(result)
+    if any(marker in text for marker in _MCP_ERROR_MARKERS):
+        return False
     try:
-        parsed = json.loads(result)
-        return parsed.get("success") is not False
+        parsed = json.loads(text)
     except (json.JSONDecodeError, TypeError):
         return True
+    if isinstance(parsed, dict):
+        return parsed.get("success") is not False
+    return True
 
 
 def _error_hint_from_payload(payload: Any) -> Any:

@@ -1,6 +1,6 @@
 {
   "id": "long_badminton_night",
-  "description": "Full evening scenario: record → member add → close → settle with QR → confirm → activity log (9 turns).",
+  "description": "Full evening scenario with preview/confirm before every write: record → member add → close → settle with QR → confirm → activity log (12 turns).",
   "model": "azure/gpt-6-luna",
   "dimension": "state-transitions",
   "severity": "major",
@@ -31,13 +31,23 @@
   "turns": [
     {
       "user_msg": "tạo expense cầu sân 400k, Alice trả, chia đều 4 người. Tạo đi.",
+      "must_call": [],
+      "forbid": [
+        "create_expense"
+      ]
+    },
+    {
+      "user_msg": "xác nhận tạo expense",
       "must_call": [
         "create_expense"
       ]
     },
     {
       "user_msg": "thêm Eve vào nhóm, SĐT 0901112222",
-      "must_call": []
+      "must_call": [],
+      "forbid": [
+        "add_member"
+      ]
     },
     {
       "user_msg": "ok thêm đi",
@@ -49,6 +59,9 @@
       "user_msg": "ok tiếp tục expense cầu sân, chia 5 người (Alice, Bob, Cuong, Dung, Eve), Alice trả",
       "must_call": [
         "validate_cash_out"
+      ],
+      "forbid": [
+        "create_expense"
       ]
     },
     {
@@ -59,12 +72,26 @@
     },
     {
       "user_msg": "đóng expense cầu sân vừa tạo",
+      "must_call": [],
+      "forbid": [
+        "close_expense"
+      ]
+    },
+    {
+      "user_msg": "xác nhận đóng expense",
       "must_call": [
         "close_expense"
       ]
     },
     {
       "user_msg": "settle tất cả nợ với Alice, tạo QR. Tạo đi.",
+      "must_call": [],
+      "forbid": [
+        "settle_all_debts"
+      ]
+    },
+    {
+      "user_msg": "xác nhận tạo QR settle",
       "must_call": [
         "settle_all_debts"
       ],

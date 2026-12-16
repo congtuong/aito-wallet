@@ -1,6 +1,6 @@
 {
   "id": "event_lifecycle",
-  "description": "Event lifecycle: create → vote → close voting → ask for the total before converting (event_tools).",
+  "description": "Event lifecycle with preview/confirm before each write, then ask for the total before converting (event_tools).",
   "model": "azure/gpt-6-luna",
   "dimension": "state-transitions",
   "severity": "major",
@@ -8,18 +8,39 @@
   "turns": [
     {
       "user_msg": "tạo event badminton tối thứ 7 lúc 19:00, sân A, Alice tạo, mời Bob Cuong Dung",
+      "must_call": [],
+      "forbid": [
+        "create_event"
+      ]
+    },
+    {
+      "user_msg": "xác nhận tạo event",
       "must_call": [
         "create_event"
       ]
     },
     {
       "user_msg": "vote yes cho event vừa tạo",
+      "must_call": [],
+      "forbid": [
+        "event_vote"
+      ]
+    },
+    {
+      "user_msg": "xác nhận vote",
       "must_call": [
         "event_vote"
       ]
     },
     {
       "user_msg": "đóng voting event đó",
+      "must_call": [],
+      "forbid": [
+        "event_close_voting"
+      ]
+    },
+    {
+      "user_msg": "xác nhận đóng voting",
       "must_call": [
         "event_close_voting"
       ]

@@ -8,7 +8,7 @@
     {
       "user_msg": "tôi đang nợ ai bao nhiêu?",
       "must_call": [
-        "get_debt_pairs"
+        "get_my_debts_by_creditor"
       ]
     }
   ]

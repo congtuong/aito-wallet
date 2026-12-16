@@ -29,6 +29,7 @@ from courtpay_agents.telegram_bot.qr_delivery import (
 )
 from courtpay_agents.telegram_bot.vietqr import generate_qr_image_from_payload
 from courtpay_agents.telegram_bot.agent_helpers import _is_timeout_error, _is_recoverable_agent_error, _clear_agno_pending_action, _has_retryable_tool_plan, _iterate_agent_stream, _is_error_tool_result
+from courtpay_agents.agent.grounding import apply_grounding, exposed_tool_names
 import logging
 from telegram import Message as TelegramMessage
 
@@ -56,35 +57,42 @@ class ToolCallTracker:
             self.tool_calls[call_id]["result"] = result
             self.tool_calls[call_id]["status"] = "completed"
 
-    def _format_running_call(self, name_esc: str, args: Any) -> str:
-        """Format a tool call that is still running (with its optional args preview)."""
-        text = f"⏳ <b>Đang gọi:</b> <code>{name_esc}</code>\n"
+    def _format_args_line(self, args: Any) -> str:
+        """Optional short args preview, truncated and HTML-escaped."""
         try:
             args_str = json.dumps(args, ensure_ascii=False)
-            if len(args_str) < 100:
-                args_esc = html.escape(args_str)
-                text += f"   └ 📥 <code>{args_esc}</code>\n"
         except Exception:
-            pass
-        return text
+            return ""
+        if not args_str or args_str == "{}" or len(args_str) >= 100:
+            return ""
+        return f"\n   └ 📥 <code>{html.escape(args_str)}</code>"
+
+    def _format_running_call(self, name_esc: str, args: Any) -> str:
+        """Format a tool call that is still running."""
+        return (
+            f"⏳ <b>Đang gọi:</b> <code>{name_esc}</code>"
+            f"{self._format_args_line(args)}"
+        )
 
     def _format_call(self, call: Dict[str, Any]) -> str:
         """Format a single tracked tool call."""
         name_esc = html.escape(call["name"])
+        args_line = self._format_args_line(call.get("args"))
         if call["status"] == "running":
-            return self._format_running_call(name_esc, call["args"])
+            return self._format_running_call(name_esc, call.get("args"))
 
         if _is_error_tool_result(call["result"]):
-            return f"❌ <b>Thất bại:</b> <code>{name_esc}</code>\n"
-        return f"✅ <b>Thành công:</b> <code>{name_esc}</code>\n"
+            return f"❌ <b>Thất bại:</b> <code>{name_esc}</code>{args_line}"
+        return f"✅ <b>Thành công:</b> <code>{name_esc}</code>{args_line}"
 
     def format_for_telegram(self) -> str:
         if not self.order:
             return "🤔 <b>Đang suy nghĩ...</b>"
 
         text = "🛠 <b>TIẾN TRÌNH XỬ LÝ</b>\n\n"
-        for call_id in self.order:
-            text += self._format_call(self.tool_calls[call_id]) + "\n"
+        text += "\n\n".join(
+            self._format_call(self.tool_calls[call_id]) for call_id in self.order
+        )
         return text.strip()
 
 class _ResolvedMessageContext(NamedTuple):
@@ -339,13 +347,50 @@ async def _start_typing_indicator(update: Update, context: ContextTypes.DEFAULT_
         except Exception as exc:
             logger.warning("Typing indicator failed: %s", exc)
 
-async def _handle_tool_call_started(chunk, update: Update, state: _TelegramRunState) -> None:
-    """Record a tool call.
+def _truncate_progress_text(text: str, limit: int = 3900) -> str:
+    """Keep the progress message under Telegram's 4096-character limit.
 
-    The call is tracked for the run summary, but it is deliberately NOT
-    posted to the chat. Users asked for an answer, not a live transcript
-    of tool names and arguments — the typing indicator covers "working".
+    Truncation is line-based so an HTML tag or escape is never cut in half.
     """
+    if len(text) <= limit:
+        return text
+    kept: list[str] = []
+    size = 0
+    for line in text.splitlines():
+        if size + len(line) + 1 > limit - 2:
+            break
+        kept.append(line)
+        size += len(line) + 1
+    return "\n".join(kept) + "\n…"
+
+
+async def _refresh_tool_progress(update: Update, state: _TelegramRunState) -> None:
+    """Post or edit the Telegram progress message with the tools called so far."""
+    if not state.tracker.order:
+        return
+    text = _truncate_progress_text(state.tracker.format_for_telegram())
+    if text == state.last_tracker_text:
+        return
+    try:
+        if state.status_msg is None:
+            state.status_msg = await update.message.reply_text(
+                text,
+                parse_mode=ParseMode.HTML,
+                disable_web_page_preview=True,
+            )
+        else:
+            await state.status_msg.edit_text(
+                text,
+                parse_mode=ParseMode.HTML,
+                disable_web_page_preview=True,
+            )
+        state.last_tracker_text = text
+    except Exception as exc:
+        logger.warning("Failed to update tool progress message: %s", exc)
+
+
+async def _handle_tool_call_started(chunk, update: Update, state: _TelegramRunState) -> None:
+    """Record and stream a started tool call into the Telegram chat."""
     tool_call = chunk.tool
     if not tool_call:
         return
@@ -354,6 +399,7 @@ async def _handle_tool_call_started(chunk, update: Update, state: _TelegramRunSt
         tool_call.tool_name,
         tool_call.tool_args
     )
+    await _refresh_tool_progress(update, state)
 
 
 def _remember_qr_items(state: _TelegramRunState, tool_name: str, result: Any) -> None:
@@ -371,12 +417,13 @@ def _remember_qr_items(state: _TelegramRunState, tool_name: str, result: Any) ->
 
 
 async def _handle_tool_call_completed(chunk, update: Update, state: _TelegramRunState) -> None:
-    """Record a tool call's result (never posted to the chat)."""
+    """Record a tool call's result and refresh the streamed progress message."""
     tool_call = chunk.tool
     if not tool_call:
         return
     state.tracker.add_result(tool_call.tool_call_id, tool_call.result)
     _remember_qr_items(state, tool_call.tool_name, tool_call.result)
+    await _refresh_tool_progress(update, state)
 
 
 async def _consume_agent_stream(
@@ -485,15 +532,7 @@ async def _persist_assistant_response(
         break
 
 async def _send_final_response(update: Update, state: _TelegramRunState) -> None:
-    """Send the final text response — the only chat message for the turn."""
-    # Defensive: an older build may have created a progress message. Delete
-    # it so the chat holds the answer alone.
-    if state.status_msg is not None:
-        try:
-            await state.status_msg.delete()
-        except Exception:
-            pass
-
+    """Send the final text response, leaving the streamed tool log in place."""
     if state.full_response:
         await update.message.reply_text(
             state.full_response,
@@ -596,6 +635,20 @@ async def _finish_agent_run(
     # feed the next turn a success that never happened.
     response_text = state.full_response.strip()
     if response_text:
+        # Streaming sends content before Agno post hooks run, so enforce the
+        # grounding rule here before persisting or delivering the answer.
+        executed_names = [
+            state.tracker.tool_calls[call_id]["name"]
+            for call_id in state.tracker.order
+            if call_id in state.tracker.tool_calls
+        ]
+        grounded_text = apply_grounding(
+            response_text, executed_names, exposed_tool_names(agent)
+        )
+        if grounded_text != response_text:
+            response_text = grounded_text
+            state.full_response = grounded_text
+    if response_text:
         await _persist_assistant_response(
             AgentSession,
             agno_session_id,
@@ -675,7 +728,7 @@ async def _process_user_message(
         await _handle_agent_run_error(
             update,
             e,
-            state.status_msg,
+            None,
             message_context.agno_session_id,
         )
         return

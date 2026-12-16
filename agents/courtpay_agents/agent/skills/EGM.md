@@ -29,6 +29,10 @@ agno — but the keyword router only reaches it when the module is listed in
 - A new `module-*` skill is inert until `MODULE_KEYWORDS` and
   `MODULE_PRIORITY` in `routing.py` name it; keep both in sync with the folder.
   Adding that wiring is a product change, not a docs edit.
+- Every routed module body carries `## Số liệu (BẮT BUỘC)`: figures may only
+  come from this turn's tool results, never from history, memory or arithmetic.
+  The sole no-tool exception is a write-confirmation preview asking "Bạn xác
+  nhận ... không?" with draft values for that write.
 - No two modules may share a write tool (enforced by `tests/test_routing.py`);
   read tools may serve several modules.
 - Reference skills (no `module-` prefix) document behavior only; they must not

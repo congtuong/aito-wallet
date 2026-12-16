@@ -29,9 +29,9 @@ encoding, and the expense/settlement internals.
 - Notifications (`_register_notification.py`): `list_notifications`, `mark_notification_read`, `mark_all_notifications_read`.
 - Payments (`_register_payment.py`): `generate_bank_transfer_qr`, `request_payment_review`, `approve_payment_review`, `reject_payment_review`.
 - Recurring (`_register_recurring.py`): `list_recurring`, `create_recurring`, `update_recurring`, `toggle_recurring`, `delete_recurring`, `execute_recurring`.
-- Reports (`_register_report.py`): `get_summary`, `get_debts`, `get_monthly_report`.
-- Settlements (`_register_settlement.py`): `get_debt_pairs`, `settle_all_debts`, `confirm_settlement`, `cancel_settlement`, `list_settlements`, `get_simplified_debts`, `bulk_create_net_settlements`.
-- Transfers (`_register_transfer.py`): `create_transfer`, `update_transfer`, `list_transfers`, `delete_transfer`, `get_debt_summary`. `create_transfer` records a **`pending`** debt (the receiver completes it) and rejects non-positive amounts or parties outside the tenant. `update_transfer` follows the API's field rules: the payer edits the description only, the receiver approves/refuses a pending debt, and the amount or any other transition requires an admin/owner — a debtor can never settle or shrink their own debt.
+- Reports (`_register_report.py`): `get_summary`, `get_monthly_report`.
+- Settlements (`_register_settlement.py`): `get_my_debts_by_creditor`, `settle_all_debts`, `confirm_settlement`, `cancel_settlement`, `list_settlements`, `get_pairwise_debts`, `bulk_create_net_settlements`.
+- Transfers (`_register_transfer.py`): `create_transfer`, `update_transfer`, `list_transfers`, `delete_transfer`, `get_open_transfers_by_status`. `create_transfer` records a **`pending`** debt (the receiver completes it) and rejects non-positive amounts or parties outside the tenant. `update_transfer` follows the API's field rules: the payer edits the description only, the receiver approves/refuses a pending debt, and the amount or any other transition requires an admin/owner — a debtor can never settle or shrink their own debt.
 
 ### Implementation modules
 
@@ -43,15 +43,15 @@ encoding, and the expense/settlement internals.
 - `notification_tools` — `list_notifications`, `mark_notification_read`, `mark_all_notifications_read`.
 - `payment_tools` — `generate_bank_transfer_qr`, `request_payment_review`, `approve_payment_review`, `reject_payment_review`.
 - `recurring_tools` — `list_recurring`, `create_recurring`, `update_recurring`, `toggle_recurring`, `delete_recurring`, `execute_recurring`.
-- `report_tools` — `simplify_debts`, `get_summary`, `get_debts`, `get_monthly_report`.
-- `settlement_tools` — `get_debt_pairs`, `settle_all_debts`, `confirm_settlement`, `cancel_settlement`, `list_settlements`, `get_simplified_debts`, `bulk_create_net_settlements`, `format_vnd`.
-- `transfer_tools` — `create_transfer`, `update_transfer`, `list_transfers`, `delete_transfer`, `get_debt_summary`.
+- `report_tools` — `get_summary`, `get_monthly_report`.
+- `settlement_tools` — `get_my_debts_by_creditor`, `settle_all_debts`, `confirm_settlement`, `cancel_settlement`, `list_settlements`, `get_pairwise_debts`, `bulk_create_net_settlements`, `format_vnd`.
+- `transfer_tools` — `create_transfer`, `update_transfer`, `list_transfers`, `delete_transfer`, `get_open_transfers_by_status`.
 
 ### Shared helpers
 
 - `_response` — `ToolResponse` (TypedDict envelope), `ok(message, data=None)`, `fail(message)`.
-- `_authorization` — `authorize_creator_or_admin(...)`, `is_tenant_admin(member, tenant_uuid)`.
-- `_member_resolver` — `_resolve_member(repo, tenant_uuid, identifier)`; resolves by name first, then by tenant-scoped UUID.
+- `_authorization` — `STAFF_ROLES` (owner/admin/tenant_admin), `authorize_creator_or_admin(...)`, `is_tenant_admin(member, tenant_uuid)`.
+- `_member_resolver` — `_resolve_member(repo, tenant_uuid, identifier)`; resolves by name first, then by tenant-scoped UUID, excluding archived members.
 - `domain_errors` — `failure_envelope`, the decorator that turns a mutation tool's `ValueError` into the `{success: false, message}` envelope the model reads.
 - `_bankqr` — `BANK_LIST`, `get_bank_name(bin_code)`, `build_bank_qr_payload(bank_bin, bank_account_number, amount, transfer_content, bank_account_name=None)`.
 - `_expense_create`, `_expense_detail`, `_expense_members`, `_expense_shares`, `_expense_update`, `_expense_cancel`, `_expense_close`, `_expense_vote`, `_expense_validation` — the private expense lifecycle internals; `calculate_shares(total_amount, participant_ids, split_type, custom_splits=None)` is the public share-math entry point.
@@ -59,7 +59,7 @@ encoding, and the expense/settlement internals.
 
 ## Invariants
 
-- **Every tool returns the same envelope**: `{"success": bool, "message": str, "data": dict | None}`. `message` is human-readable for the LLM, `data` is machine-parseable for action chaining. The single exception is `validate_cash_out`, the dry-run validator, which returns a flat validation report — `{"ok", "missing_members", "computed_total", "errors", "warnings", "normalized_draft"}` — because the verdict, the errors and the normalized draft are all consumed directly by the model's next step (see `_register_expense.py`, "Returns" and "Next steps").
+- **Every tool returns the same envelope**: `{"success": bool, "message": str, "data": dict | None}`. `message` is human-readable for the LLM, `data` is machine-parseable for action chaining. The single exception is `validate_cash_out`, the dry-run validator, which returns a flat validation report — `{"ok", "missing_members", "computed_total", "errors", "warnings", "shares", "line_item_shares", "normalized_draft"}` — because the verdict, the errors, the computed preview shares and the normalized draft are all consumed directly by the model's next step (see `_register_expense.py`, "Returns" and "Next steps"). Its `shares` / `line_item_shares` reuse `calculate_shares` and `_apply_line_item_discounts`, so preview amounts match what the write path persists; when `line_items` total does not match `computed_total` (for example a discount/VAT-adjusted payable), both share arrays are withheld with a warning so the model revalidates corrected lines or the net-only draft before confirmation.
 - **Every tool is tenant-scoped through context, not parameters.** `tenant_id` comes from `tenant_context.get_tenant_id()` and `member_id` from `get_member_id()` — neither is a tool argument, so a model cannot address another tenant's data even via prompt injection.
 - **Tools never accept a `tenant_id` argument.** The tenant is resolved from middleware-validated request context; `get_tenant_id()` raises `RuntimeError` when no context is set.
 - **The register modules own the schema.** Changing a tool's parameters means editing the `_register_*` module; the implementation module signature must stay in sync.
@@ -75,12 +75,11 @@ encoding, and the expense/settlement internals.
 - **QR payloads are generated locally** by `build_bank_qr_payload` — no external payment API is contacted; the frontend renders the EMV string as an image.
 - **`build_bank_qr_payload` rejects a non-positive amount** with `ValueError`.
 - **`delete_transfer` and `delete_expense` are destructive**: they reverse financial impact and recalculate the affected members' balances.
-- **The owner member cannot be removed**, and a member with pending transfers cannot be removed either.
-- **`simplify_debts`** reduces a set of pairwise balances to the minimum number of debtor→creditor payments.
+- **The owner member cannot be removed**, a `tenant_admin` can only be removed by an owner, and a member with pending transfers cannot be removed either. Removal archives the row, bumps `auth_version`, and records an `activity_logs` row.
 
 ## Side Effects
 
-- **Database writes**: tool implementations insert, update, and delete rows across `cash_outs`, `cash_out_line_items`, `cash_out_line_splits`, `cash_out_approvals`, `cash_out_notes`, `transfers`, `tenant_members`, `events`, `event_votes`, `recurring_cash_outs`, `settlement_batches`, `settlement_batch_transfers`, and `tenants` (the `tenants.share_token` column). The MCP server updates the `is_read` flag on `notifications` and, on `create_event`, inserts one in-app-only `event_created` notification per other active member (no channel-preference or Telegram/SMTP checks live here, so external channels are left to the backend producers). It never writes an `activity_logs` row — `ActivityLog` is read-only here and the activity trail is written by the backend REST API.
+- **Database writes**: tool implementations insert, update, and delete rows across `cash_outs`, `cash_out_line_items`, `cash_out_line_splits`, `cash_out_approvals`, `cash_out_notes`, `transfers`, `tenant_members`, `events`, `event_votes`, `recurring_cash_outs`, `settlement_batches`, `settlement_batch_transfers`, and `tenants` (the `tenants.share_token` column). The MCP server updates the `is_read` flag on `notifications` and, on `create_event`, inserts one in-app-only `event_created` notification per other active member (no channel-preference or Telegram/SMTP checks live here, so external channels are left to the backend producers). `remove_member` archives the member and writes one `activity_logs` row; other MCP tools only read activity rows.
 - **Commits**: implementations own the transaction and call `db.commit()` at the end of a successful mutation; on a raised `ValueError` the work is not committed.
 - **Balance recalculation**: closing, approving, deleting, or updating a financial record triggers `services.balance.recalculate` for every affected member.
 - **Server registration**: importing a `_register_*` module attaches its tools to the shared `mcp` server instance — an import-time side effect. `main.py` imports all eleven register modules.

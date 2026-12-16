@@ -12,7 +12,7 @@ import pytest
 
 from tests.conftest import make_db_override
 from datetime import datetime, timezone
-from sqlalchemy import select
+from sqlalchemy import select, update
 from courtpay_mcp.tools.expense_tools import (
     create_expense,
     create_multi_line_expense,
@@ -349,7 +349,16 @@ async def test_list_expenses_filter_by_status(db_session):
         total_amount=30000,
         status="closed",
     )
-    db_session.add_all([open_co, closed_co])
+    cancelled_co = CashOut(
+        tenant_id=tenant.id,
+        created_by=member.id,
+        paid_by=member.id,
+        title="Cancelled expense",
+        category="court",
+        total_amount=80000,
+        status="cancelled",
+    )
+    db_session.add_all([open_co, closed_co, cancelled_co])
     await db_session.flush()
 
     # Filter by open
@@ -362,6 +371,14 @@ async def test_list_expenses_filter_by_status(db_session):
     result = await list_expenses(db_session, str(tenant.id), status="closed")
     assert len(result["data"]["expenses"]) == 1
     assert result["data"]["expenses"][0]["title"] == "Closed expense"
+
+    # No filter: cancelled expenses are records, not spending, so they stay
+    # out unless the caller asks for that status.
+    unfiltered = await list_expenses(db_session, str(tenant.id))
+    titles = [e["title"] for e in unfiltered["data"]["expenses"]]
+    assert "Cancelled expense" not in titles
+    explicit = await list_expenses(db_session, str(tenant.id), status="cancelled")
+    assert [e["title"] for e in explicit["data"]["expenses"]] == ["Cancelled expense"]
 
 
 @pytest.mark.asyncio
@@ -722,6 +739,9 @@ async def test_list_expenses_shows_all(db_session):
         assert isinstance(expense["total_amount"], int)
         assert isinstance(expense["status"], str)
         assert expense["paid_by_name"] == "Alice"
+        # The timestamp is what answers "the latest expense".
+        assert expense["created_at"]
+        datetime.fromisoformat(expense["created_at"])
 
 
 @pytest.mark.asyncio
@@ -1124,6 +1144,9 @@ async def test_validate_cash_out_prefers_final_payable_amount_over_line_item_sub
     assert result["missing_members"] == []
     assert result["normalized_draft"]["line_items"][0]["amount"] == 120000
     assert result["normalized_draft"]["total_amount"] == 100000
+    assert result["shares"] == []
+    assert result["line_item_shares"] == []
+    assert any("Preview shares withheld" in warning for warning in result["warnings"])
 
 
 @pytest.mark.asyncio
@@ -1168,6 +1191,9 @@ async def test_validate_cash_out_prefers_final_payable_with_thanh_toan_discount_
     assert result["normalized_draft"]["total_amount"] == 100000
     assert result["computed_total"] == 100000
     assert result["warnings"]
+    assert result["shares"] == []
+    assert result["line_item_shares"] == []
+    assert any("Preview shares withheld" in warning for warning in result["warnings"])
 
 
 @pytest.mark.asyncio
@@ -1212,6 +1238,9 @@ async def test_validate_cash_out_prefers_final_payable_with_vat_context(
     assert result["normalized_draft"]["total_amount"] == 110000
     assert result["computed_total"] == 110000
     assert result["warnings"]
+    assert result["shares"] == []
+    assert result["line_item_shares"] == []
+    assert any("Preview shares withheld" in warning for warning in result["warnings"])
 
 
 @pytest.mark.asyncio
@@ -1256,6 +1285,9 @@ async def test_validate_cash_out_prefers_final_payable_with_vat_thanh_toan_conte
     assert result["normalized_draft"]["total_amount"] == 110000
     assert result["computed_total"] == 110000
     assert result["warnings"]
+    assert result["shares"] == []
+    assert result["line_item_shares"] == []
+    assert any("Preview shares withheld" in warning for warning in result["warnings"])
 
 
 @pytest.mark.asyncio
@@ -1302,6 +1334,14 @@ async def test_validate_cash_out_keeps_line_item_subtotal_without_explicit_disco
     # The line-item total is what gets written, so the ignored 100.000đ must
     # be reported instead of disappearing.
     assert any("100,000" in warning and "120,000" in warning for warning in result["warnings"])
+    assert {s["name"]: s["amount"] for s in result["shares"]} == {
+        "Alice": 60000,
+        "Bob": 60000,
+    }
+    assert result["line_item_shares"][0]["shares"] == [
+        {"name": "Alice", "amount": 60000},
+        {"name": "Bob", "amount": 60000},
+    ]
 
 
 @pytest.mark.asyncio
@@ -1348,6 +1388,14 @@ async def test_validate_cash_out_keeps_line_item_subtotal_when_thanh_toan_is_not
     # The line-item total is what gets written, so the ignored 100.000đ must
     # be reported instead of disappearing.
     assert any("100,000" in warning and "120,000" in warning for warning in result["warnings"])
+    assert {s["name"]: s["amount"] for s in result["shares"]} == {
+        "Alice": 60000,
+        "Bob": 60000,
+    }
+    assert result["line_item_shares"][0]["shares"] == [
+        {"name": "Alice", "amount": 60000},
+        {"name": "Bob", "amount": 60000},
+    ]
 
 
 @pytest.mark.asyncio
@@ -1452,6 +1500,162 @@ async def test_validate_cash_out_supports_line_item_discount_amount(db_session):
     assert result["normalized_draft"]["total_amount"] == 100000
     assert result["normalized_draft"]["line_items"][0]["discount_amount"] == 20000
     assert result["normalized_draft"]["line_items"][0]["amount"] == 100000
+    assert {s["name"]: s["amount"] for s in result["shares"]} == {
+        "Alice": 50000,
+        "Bob": 50000,
+    }
+    assert result["line_item_shares"][0]["shares"] == [
+        {"name": "Alice", "amount": 50000},
+        {"name": "Bob", "amount": 50000},
+    ]
+
+
+@pytest.mark.asyncio
+async def test_validate_cash_out_returns_equal_shares_matching_create_expense(db_session):
+    from courtpay_mcp.models.tenant import Tenant
+    from courtpay_mcp.models.tenant_member import TenantMember
+
+    tenant = Tenant(name="Shares Preview", invite_code="SHARE1")
+    db_session.add(tenant)
+    await db_session.flush()
+    db_session.add_all(
+        [
+            TenantMember(tenant_id=tenant.id, name=name, balance=0)
+            for name in ("Alice", "Bob", "Cuong")
+        ]
+    )
+    await db_session.flush()
+
+    validated = await validate_cash_out(
+        db_session,
+        str(tenant.id),
+        created_by_name="Alice",
+        paid_by_name="Alice",
+        category="booking",
+        split_type="equal",
+        title="Court",
+        total_amount=100000,
+        participant_names=["Alice", "Bob", "Cuong"],
+    )
+
+    expected = [
+        {"name": "Alice", "amount": 33334},
+        {"name": "Bob", "amount": 33333},
+        {"name": "Cuong", "amount": 33333},
+    ]
+    assert validated["ok"] is True
+    assert validated["shares"] == expected
+    assert validated["line_item_shares"] == []
+    assert sum(share["amount"] for share in validated["shares"]) == 100000
+
+    created = await create_expense(
+        db_session,
+        str(tenant.id),
+        "Alice",
+        "Alice",
+        "Court",
+        "booking",
+        100000,
+        "equal",
+        ["Alice", "Bob", "Cuong"],
+    )
+    assert created["success"] is True
+    assert {s["name"]: s["amount"] for s in created["data"]["shares"]} == {
+        share["name"]: share["amount"] for share in expected
+    }
+
+
+@pytest.mark.asyncio
+async def test_validate_cash_out_multi_line_preview_matches_create_with_rounding(
+    db_session,
+):
+    from courtpay_mcp.models.tenant import Tenant
+    from courtpay_mcp.models.tenant_member import TenantMember
+
+    tenant = Tenant(name="Multi Preview", invite_code="SHARE2")
+    db_session.add(tenant)
+    await db_session.flush()
+    db_session.add_all(
+        [
+            TenantMember(tenant_id=tenant.id, name=name, balance=0)
+            for name in ("Alice", "Bob", "Cuong", "Dung")
+        ]
+    )
+    await db_session.flush()
+
+    participants = ["Alice", "Bob", "Cuong", "Dung"]
+    line_items = [
+        {
+            "description": "cầu",
+            "quantity": 1,
+            "unit_price": 200000,
+            "participant_names": ["Alice", "Bob", "Cuong", "Dung"],
+        },
+        {
+            "description": "nước",
+            "quantity": 1,
+            "unit_price": 80000,
+            "participant_names": ["Alice", "Bob", "Cuong", "Dung"],
+        },
+        {
+            "description": "mặt sân",
+            "quantity": 1,
+            "unit_price": 100000,
+            "participant_names": ["Alice", "Bob", "Cuong"],
+        },
+    ]
+
+    validated = await validate_cash_out(
+        db_session,
+        str(tenant.id),
+        created_by_name="Alice",
+        paid_by_name="Alice",
+        category="booking",
+        split_type="equal",
+        participant_names=participants,
+        line_items=line_items,
+    )
+
+    assert validated["ok"] is True
+    assert validated["computed_total"] == 380000
+    shares = {s["name"]: s["amount"] for s in validated["shares"]}
+    assert shares == {
+        "Alice": 103334,
+        "Bob": 103333,
+        "Cuong": 103333,
+        "Dung": 70000,
+    }
+    assert sum(shares.values()) == 380000
+
+    line_shares = {
+        line["description"]: {s["name"]: s["amount"] for s in line["shares"]}
+        for line in validated["line_item_shares"]
+    }
+    assert line_shares["cầu"] == {
+        "Alice": 50000,
+        "Bob": 50000,
+        "Cuong": 50000,
+        "Dung": 50000,
+    }
+    assert line_shares["mặt sân"] == {
+        "Alice": 33334,
+        "Bob": 33333,
+        "Cuong": 33333,
+    }
+    assert sum(line_shares["mặt sân"].values()) == 100000
+
+    created = await create_multi_line_expense(
+        db_session,
+        str(tenant.id),
+        "Alice",
+        "Alice",
+        line_items,
+        "equal",
+        participants,
+        category="booking",
+    )
+    assert created["success"] is True
+    assert {s["name"]: s["amount"] for s in created["data"]["shares"]} == shares
 
 
 @pytest.mark.asyncio
@@ -2734,7 +2938,7 @@ async def test_create_expense_writes_the_supplied_line_items(db_session):
     The single-line tool used to write qty 1 x total, so the item cost and the
     VAT row the receipt shows were lost and could never be checked.
     """
-    from sqlalchemy import select
+    from sqlalchemy import select, update
 
     from courtpay_mcp.models.cash_out import CashOut, CashOutLineItem
     from courtpay_mcp.tenant_context import member_id_var, tenant_id_var
@@ -2784,7 +2988,7 @@ async def test_create_expense_writes_the_supplied_line_items(db_session):
 @pytest.mark.asyncio
 async def test_create_expense_records_the_paid_total_with_the_bill_discount(db_session):
     """Paid total + discount are stored; VAT is not a row anywhere."""
-    from sqlalchemy import select
+    from sqlalchemy import select, update
 
     from courtpay_mcp.models.cash_out import CashOut, CashOutLineItem, CashOutLineSplit
     from courtpay_mcp.tenant_context import member_id_var, tenant_id_var
@@ -2839,7 +3043,7 @@ async def test_create_expense_records_the_paid_total_with_the_bill_discount(db_s
 @pytest.mark.asyncio
 async def test_create_expense_keeps_paid_total_and_discount_without_line_items(db_session):
     """Summary receipt: parent total = paid, parent discount = printed, no rows."""
-    from sqlalchemy import select
+    from sqlalchemy import select, update
 
     from courtpay_mcp.models.cash_out import CashOut, CashOutLineItem, CashOutLineSplit
     from courtpay_mcp.tenant_context import member_id_var, tenant_id_var
@@ -2896,7 +3100,7 @@ async def test_create_expense_keeps_paid_total_and_discount_without_line_items(d
 @pytest.mark.asyncio
 async def test_create_expense_allows_a_discount_larger_than_the_paid_total(db_session):
     """A 60% sale: 100.000 gross, 60.000 off, 40.000 paid."""
-    from sqlalchemy import select
+    from sqlalchemy import select, update
 
     from courtpay_mcp.models.cash_out import CashOut, CashOutLineItem, CashOutLineSplit
     from courtpay_mcp.tenant_context import member_id_var, tenant_id_var
@@ -3017,3 +3221,47 @@ async def test_create_expense_refuses_rows_that_do_not_reach_the_paid_total(db_s
     assert "ask the user which amount is right" in result["message"]
     count = await db_session.execute(select(func.count()).select_from(CashOut))
     assert count.scalar_one() == 0
+
+
+@pytest.mark.asyncio
+async def test_list_expenses_breaks_created_at_ties_by_id(db_session):
+    """Two rows written in the same transaction share a timestamp.
+
+    Without an id tie-break "newest first" is whatever the database feels
+    like, so the eval oracle and the tool can disagree about which expense
+    is the latest.
+    """
+    from courtpay_mcp.models.cash_out import CashOut
+    from courtpay_mcp.models.tenant import Tenant
+    from courtpay_mcp.models.tenant_member import TenantMember
+
+    tenant = Tenant(name="Tie Court", invite_code="TIE123")
+    db_session.add(tenant)
+    await db_session.flush()
+    db_session.add(TenantMember(tenant_id=tenant.id, name="Alice", balance=0))
+    await db_session.flush()
+
+    for title in ("First", "Second"):
+        await create_expense(
+            db_session,
+            str(tenant.id),
+            "Alice",
+            "Alice",
+            title,
+            "other",
+            10000,
+            "equal",
+            ["Alice"],
+        )
+
+    await db_session.execute(
+        update(CashOut)
+        .where(CashOut.tenant_id == tenant.id)
+        .values(created_at=datetime(2026, 1, 1, tzinfo=timezone.utc))
+    )
+    await db_session.flush()
+
+    result = await list_expenses(db_session, str(tenant.id))
+    ids = [row["id"] for row in result["data"]["expenses"]]
+
+    assert ids == sorted(ids, reverse=True)

@@ -106,14 +106,14 @@ async def test_get_pending_transfers_includes_partially_paid(
     assert len(rows) == 2
 
 
-# ── get_debt_pairs: includes partially_paid with remaining amount ─────────────
+# ── get_my_debts_by_creditor: leftover amount of partially_paid ─────────────
 
 
 @pytest.mark.asyncio
-async def test_get_debt_pairs_includes_partially_paid_with_remaining_amount(
+async def test_get_my_debts_by_creditor_uses_remaining_amount(
     db_session, tenant, payer, receiver,
 ):
-    """Debt pair sums must use remaining_amount, not full amount, for partially_paid."""
+    """Creditor sums use the leftover, not the full amount, of partially_paid."""
     transfer = Transfer(
         tenant_id=tenant.id,
         from_member_id=payer.id,
@@ -128,17 +128,69 @@ async def test_get_debt_pairs_includes_partially_paid_with_remaining_amount(
 
     tenant_tok, member_tok = _set_ctx(tenant.id, payer.id)
     try:
-        result = await settlement_tools.get_debt_pairs(db_session, str(tenant.id))
+        result = await settlement_tools.get_my_debts_by_creditor(db_session, str(tenant.id))
     finally:
         _reset_ctx(tenant_tok, member_tok)
 
     assert result["success"] is True
-    pairs = result["data"]["debt_pairs"]
-    assert len(pairs) == 1
+    creditors = result["data"]["creditors"]
+    assert result["data"]["total_remaining"] == 130000
+    assert len(creditors) == 1
     # 130000 (remaining), not 200000 (full)
-    assert pairs[0]["total_amount"] == 130000
-    assert pairs[0]["transfer_count"] == 1
-    assert pairs[0]["to_member_id"] == str(receiver.id)
+    assert creditors[0]["remaining_amount"] == 130000
+    assert creditors[0]["transfer_count"] == 1
+    assert creditors[0]["to_member_id"] == str(receiver.id)
+
+
+# ── get_pairwise_debts: net cancels inside a pair, per-status totals do not ──
+
+
+@pytest.mark.asyncio
+async def test_get_pairwise_debts_nets_both_directions_of_a_pair(
+    db_session, tenant, payer, receiver,
+):
+    """50k forward + 20k reverse must be one 30k pair, not 70k of debt.
+
+    get_open_transfers_by_status still reports both transfers, so the two
+    numbers legitimately differ whenever a pair has transfers both ways.
+    """
+    from courtpay_mcp.tools.transfer_tools import get_open_transfers_by_status
+
+    db_session.add_all([
+        Transfer(
+            tenant_id=tenant.id, from_member_id=payer.id, to_member_id=receiver.id,
+            amount=50000, paid_amount=0, status="pending",
+            source="manual", created_by=payer.id,
+        ),
+        Transfer(
+            tenant_id=tenant.id, from_member_id=receiver.id, to_member_id=payer.id,
+            amount=20000, paid_amount=0, status="pending",
+            source="manual", created_by=receiver.id,
+        ),
+        # Cancelled money is not a debt.
+        Transfer(
+            tenant_id=tenant.id, from_member_id=payer.id, to_member_id=receiver.id,
+            amount=90000, paid_amount=0, status="cancelled",
+            source="manual", created_by=payer.id,
+        ),
+    ])
+    await db_session.flush()
+
+    result = await settlement_tools.get_pairwise_debts(db_session, str(tenant.id))
+    data = result["data"]
+
+    assert data["definition"] == "pairwise_net_open_transfers"
+    assert len(data["pairs"]) == 1
+    pair = data["pairs"][0]
+    assert pair["from_member_id"] == str(payer.id)
+    assert pair["to_member_id"] == str(receiver.id)
+    assert pair["net_amount"] == 30000
+    assert data["total_amount"] == 30000
+
+    # Per-transfer view: both open transfers, gross.
+    open_status = (await get_open_transfers_by_status(db_session, str(tenant.id)))["data"]
+    assert open_status["total_open"] == 70000
+    assert open_status["pending"]["count"] == 2
 
 
 # ── settle_all_debts: batch total uses remaining amount of partially_paid ────

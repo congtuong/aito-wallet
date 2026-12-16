@@ -4,7 +4,8 @@ The MCP server owns the tool signature and docstring; the
 implementation lives in ``courtpay_mcp.tools.note_tools``.
 """
 
-from courtpay_mcp.server import current_db, mcp
+from courtpay_mcp.server import current_db
+from courtpay_mcp.tools._registration import mcp_tool
 from courtpay_mcp.tenant_context import get_member_id, get_tenant_id
 from courtpay_mcp.tools import note_tools
 
@@ -12,7 +13,7 @@ from courtpay_mcp.tools import note_tools
 
 
 
-@mcp.tool()
+@mcp_tool
 async def list_notes(cash_out_id: str) -> dict:
     """List notes/comments on an expense.
 
@@ -28,7 +29,7 @@ async def list_notes(cash_out_id: str) -> dict:
         return await note_tools.list_notes(db, tenant_id, cash_out_id)
 
 
-@mcp.tool()
+@mcp_tool
 async def add_note(
     cash_out_id: str,
     author_name: str,
@@ -53,7 +54,7 @@ async def add_note(
         return await note_tools.add_note(db, tenant_id, cash_out_id, author_name, content, requester_member_id=member_id)
 
 
-@mcp.tool()
+@mcp_tool
 async def delete_note(note_id: str) -> dict:
     """Delete a note from an expense.
 

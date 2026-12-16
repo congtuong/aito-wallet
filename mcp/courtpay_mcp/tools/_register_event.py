@@ -4,7 +4,8 @@ The MCP server owns the tool signature and docstring; the
 implementation lives in ``courtpay_mcp.tools.event_tools``.
 """
 
-from courtpay_mcp.server import current_db, mcp
+from courtpay_mcp.server import current_db
+from courtpay_mcp.tools._registration import mcp_tool
 from courtpay_mcp.tenant_context import get_member_id, get_tenant_id
 from courtpay_mcp.tools import event_tools
 
@@ -12,7 +13,7 @@ from courtpay_mcp.tools import event_tools
 
 
 
-@mcp.tool()
+@mcp_tool
 async def create_event(
     title: str,
     description: str | None = None,
@@ -43,7 +44,7 @@ async def create_event(
         )
 
 
-@mcp.tool()
+@mcp_tool
 async def list_events(status_filter: str | None = None) -> dict:
     """List events for the current tenant.
 
@@ -59,7 +60,7 @@ async def list_events(status_filter: str | None = None) -> dict:
         return await event_tools.list_events(db, tenant_id, status_filter)
 
 
-@mcp.tool()
+@mcp_tool
 async def event_vote(event_id: str) -> dict:
     """Cast the current member's RSVP vote on an open event. Idempotent — repeating is safe.
 
@@ -75,7 +76,7 @@ async def event_vote(event_id: str) -> dict:
         return await event_tools.event_vote(db, tenant_id, event_id, requester_member_id=member_id)
 
 
-@mcp.tool()
+@mcp_tool
 async def event_close_voting(event_id: str) -> dict:
     """Close voting on an open event (host or admin only). Required before event_convert.
 
@@ -93,7 +94,7 @@ async def event_close_voting(event_id: str) -> dict:
         )
 
 
-@mcp.tool()
+@mcp_tool
 async def event_convert(
     event_id: str,
     paid_by_member_id: str,
@@ -113,7 +114,7 @@ async def event_convert(
 
     Args:
         event_id: UUID of the (closed) event.
-        paid_by_member_id: UUID of the member who actually paid.
+        paid_by_member_id: Name or UUID of the member who actually paid.
         category: One of 'booking', 'ministop', 'coaching', 'equipment', 'other'.
         total_amount: Total amount in VND integer (must be > 0).
         split_type: 'equal', 'custom', 'percentage', or 'host_pays_all'.
@@ -141,7 +142,7 @@ async def event_convert(
         )
 
 
-@mcp.tool()
+@mcp_tool
 async def get_or_create_share_token(rotate: bool = False) -> dict:
     """Get the tenant's iCal share token (auto-mints if missing). Admin only.
 

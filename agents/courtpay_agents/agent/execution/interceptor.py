@@ -222,6 +222,70 @@ def _maybe_mark_task_failed(tool_name: str, agent) -> None:
     execution_state["task_plan"] = task_plan.model_dump(mode="json")
 
 
+# Per-turn ledger of calls that already succeeded. A model that repeats the
+# same call with the same arguments gets the answer it already has instead of
+# a second request: hard-04 ran list_expenses three times and
+# get_expense_detail three times in one turn, and expenses-01 called
+# list_expenses twice before answering from the wrong row.
+_TOOL_LEDGER_KEY = "tool_call_ledger"
+
+
+def reset_tool_call_ledger(agent) -> None:
+    """Pre-hook: a new turn starts with no calls behind it."""
+    if getattr(agent, "session_state", None) is None:
+        agent.session_state = {}
+    agent.session_state[_TOOL_LEDGER_KEY] = {}
+
+
+def _ledger(agent) -> dict | None:
+    """The turn's call ledger, or None when the pre-hook did not run."""
+    state = getattr(agent, "session_state", None)
+    if not isinstance(state, dict):
+        return None
+    ledger = state.get(_TOOL_LEDGER_KEY)
+    return ledger if isinstance(ledger, dict) else None
+
+
+def _call_fingerprint(name: str, args: dict) -> str:
+    return f"{name}:{json.dumps(args, sort_keys=True, default=str)}"
+
+
+def _is_read_tool(name: str) -> bool:
+    """True for the read-only catalogue; everything else may mutate state."""
+    from courtpay_agents.agent.routing import READ_ONLY_TOOLS
+
+    return name in READ_ONLY_TOOLS
+
+
+_SAFE_DELIVERY_TOOLS = frozenset({"send_message", "send_photo", "send_bank_qr"})
+
+
+def _write_confirmation_block(name: str, agent: Any) -> dict | None:
+    """Refuse a write tool unless this turn is a user-confirmed write turn.
+
+    The flag is set per turn in ``execution/loop.py`` before the agent runs.
+    A missing attribute means the hook is being invoked directly (unit tests
+    or legacy callers) and is allowed; real agent runs always set it.
+    """
+    if _is_read_tool(name) or name in _SAFE_DELIVERY_TOOLS:
+        return None
+    confirmed = getattr(agent, "_write_confirmed", None)
+    if not isinstance(confirmed, bool) or confirmed:
+        return None
+    return _failure_envelope(
+        "Chua có xác nhan cua nguoi dung cho thao tác ghi này. "
+        "Trình bày ro ban ghi se tao, thông tin nào được ghi và hỏi user "
+        "xác nhận trước khi gọi lại tool ghi."
+    )
+
+
+def _duplicate_envelope(name: str) -> dict:
+    return _failure_envelope(
+        f"Đã gọi {name} với đúng tham số này trong lượt hiện tại. "
+        "Dùng kết quả đã có, không gọi lại; nếu cần dữ liệu mới thì đổi tham số."
+    )
+
+
 async def intercept_tool_result(
     name: str,
     function,
@@ -236,6 +300,20 @@ async def intercept_tool_result(
     - args: tool arguments dict
     - agent: Agent instance (injected by Agno if param exists)
     """
+    fingerprint = _call_fingerprint(name, args)
+    ledger = _ledger(agent)
+    # Only reads are deduped: a read repeated after a write must run again,
+    # because the write changed what the read returns.
+    is_read = _is_read_tool(name)
+    if is_read and ledger is not None and fingerprint in ledger:
+        return _duplicate_envelope(name)
+
+    # Confirmation gate: writes require a user-confirmed turn. Placed before
+    # preflight so an unconfirmed call never reaches validation/retry logic.
+    confirmation_error = _write_confirmation_block(name, agent)
+    if confirmation_error is not None:
+        return confirmation_error
+
     # Pre-flight: cash-out tools must be well-formed BEFORE the tool runs.
     # Skill-level rules apply, but this is the LLM-proof safety net.
     preflight_error = _pre_check_cash_out_args(name, args)
@@ -252,6 +330,12 @@ async def intercept_tool_result(
         _maybe_mark_task_failed(name, agent)
     else:
         _maybe_advance_task_plan(name, agent)
+        if ledger is not None:
+            if is_read:
+                ledger[fingerprint] = True
+            else:
+                # A successful write invalidates every earlier read.
+                ledger.clear()
 
     return result
 

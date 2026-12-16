@@ -4,12 +4,13 @@ The MCP server owns the tool signature and docstring; the
 implementation lives in ``courtpay_mcp.tools.recurring_tools``.
 """
 
-from courtpay_mcp.server import current_db, mcp
+from courtpay_mcp.server import current_db
+from courtpay_mcp.tools._registration import mcp_tool
 from courtpay_mcp.tenant_context import get_member_id, get_tenant_id
 from courtpay_mcp.tools import recurring_tools
 
 
-@mcp.tool()
+@mcp_tool
 async def list_recurring(
     is_active: bool | None = None,
     category: str | None = None,
@@ -32,7 +33,7 @@ async def list_recurring(
         )
 
 
-@mcp.tool()
+@mcp_tool
 async def create_recurring(
     created_by_name: str,
     paid_by_name: str,
@@ -96,7 +97,7 @@ async def create_recurring(
         )
 
 
-@mcp.tool()
+@mcp_tool
 async def update_recurring(
     recurring_id: str,
     title: str | None = None,
@@ -135,7 +136,7 @@ async def update_recurring(
         )
 
 
-@mcp.tool()
+@mcp_tool
 async def toggle_recurring(recurring_id: str) -> dict:
     """Toggle a recurring expense between active and paused.
 
@@ -153,7 +154,7 @@ async def toggle_recurring(recurring_id: str) -> dict:
         )
 
 
-@mcp.tool()
+@mcp_tool
 async def delete_recurring(recurring_id: str) -> dict:
     """Delete a recurring expense template.
 
@@ -174,13 +175,13 @@ async def delete_recurring(recurring_id: str) -> dict:
         )
 
 
-@mcp.tool()
+@mcp_tool
 async def execute_recurring(recurring_id: str) -> dict:
-    """Execute a recurring template to create a new OPEN expense.
+    """Execute a recurring template to create a new PENDING_APPROVAL expense.
 
-    WORKFLOW: execute_recurring → close_expense (to update balances)
-    Creates an OPEN expense using the template's stored participants, amounts, and splits.
-    The expense does NOT affect balances until close_expense is called.
+    WORKFLOW: execute_recurring → approve/close_expense (to update balances)
+    Creates a pending expense using the template's stored participants, amounts, and splits.
+    The expense does NOT affect balances until approved/closed via close_expense.
 
     Args:
         recurring_id: UUID of the ACTIVE recurring template.

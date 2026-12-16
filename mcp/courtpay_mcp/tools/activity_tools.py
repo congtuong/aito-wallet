@@ -61,9 +61,9 @@ async def _apply_member_filter(stmt, db: AsyncSession, tenant_uuid: uuid.UUID, m
         return stmt
     member_repo = MemberRepo(db)
     member = await _resolve_member(member_repo, tenant_uuid, member_identifier)
-    if member:
-        stmt = stmt.where(ActivityLog.member_id == member.id)
-    return stmt
+    if not member:
+        raise ValueError(f"Member '{member_identifier}' not found.")
+    return stmt.where(ActivityLog.member_id == member.id)
 
 
 async def _load_member_names(db: AsyncSession, logs) -> dict[uuid.UUID, str]:

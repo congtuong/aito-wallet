@@ -4,7 +4,8 @@ The MCP server owns the tool signature and docstring; the
 implementation lives in ``courtpay_mcp.tools.notification_tools``.
 """
 
-from courtpay_mcp.server import current_db, mcp
+from courtpay_mcp.server import current_db
+from courtpay_mcp.tools._registration import mcp_tool
 from courtpay_mcp.tenant_context import get_member_id, get_tenant_id
 from courtpay_mcp.tools import notification_tools
 
@@ -12,7 +13,7 @@ from courtpay_mcp.tools import notification_tools
 
 
 
-@mcp.tool()
+@mcp_tool
 async def list_notifications(
     unread_only: bool = False,
     type: str | None = None,
@@ -34,7 +35,7 @@ async def list_notifications(
         )
 
 
-@mcp.tool()
+@mcp_tool
 async def mark_notification_read(
     notification_id: str,
 ) -> dict:
@@ -57,7 +58,7 @@ async def mark_notification_read(
         )
 
 
-@mcp.tool()
+@mcp_tool
 async def mark_all_notifications_read() -> dict:
     """Mark all notifications as read for the authenticated member.
 

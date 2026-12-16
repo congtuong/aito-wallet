@@ -4,7 +4,8 @@ The MCP server owns the tool signature and docstring; the
 implementation lives in ``courtpay_mcp.tools.activity_tools``.
 """
 
-from courtpay_mcp.server import current_db, mcp
+from courtpay_mcp.server import current_db
+from courtpay_mcp.tools._registration import mcp_tool
 from courtpay_mcp.tenant_context import get_tenant_id
 from courtpay_mcp.tools import activity_tools
 
@@ -12,7 +13,7 @@ from courtpay_mcp.tools import activity_tools
 
 
 
-@mcp.tool()
+@mcp_tool
 async def get_activity_log(
     member_identifier: str | None = None,
     limit: int = 20,

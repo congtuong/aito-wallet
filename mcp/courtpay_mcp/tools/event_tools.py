@@ -17,8 +17,10 @@ from courtpay_mcp.models.tenant_member import TenantMember
 from courtpay_mcp.repositories.cash_out_repo import CashOutRepo
 from courtpay_mcp.repositories.event_repo import EventRepo
 from courtpay_mcp.repositories.member_repo import MemberRepo
+from courtpay_mcp.tools._authorization import STAFF_ROLES
 from courtpay_mcp.schemas.event import EventConvertRequest, EventCreate, EventSplitType
 from courtpay_mcp.tools._expense_shares import calculate_shares
+from courtpay_mcp.tools._member_resolver import _resolve_member
 from courtpay_mcp.tools._response import ok
 
 _VN_TZ = ZoneInfo("Asia/Ho_Chi_Minh")
@@ -130,28 +132,10 @@ async def _notify_members_of_event(
     await db.flush()
 
 
-async def _resolve_member(
-    repo: MemberRepo,
-    tenant_uuid: uuid.UUID,
-    identifier: str,
-) -> TenantMember | None:
-    member = await repo.get_by_name(tenant_uuid, identifier)
-    if member is not None:
-        return member
-    try:
-        member_uuid = uuid.UUID(identifier)
-    except ValueError:
-        return None
-    member = await repo.get_by_id(member_uuid)
-    if member and member.tenant_id == tenant_uuid:
-        return member
-    return None
-
-
 def _ensure_event_member_in_tenant(
     tenant_uuid: uuid.UUID, member: TenantMember
 ) -> None:
-    if member.tenant_id != tenant_uuid:
+    if member.tenant_id != tenant_uuid or member.archived_at is not None:
         raise ValueError("Requester not found in this tenant.")
 
 
@@ -308,12 +292,10 @@ def _ensure_event_status(event: Event, expected: str) -> None:
 
 
 def _is_event_host_or_admin(event: Event, requester: TenantMember) -> bool:
-    """Tell whether the requester hosts the event or is a tenant admin."""
-    return event.created_by_member_id == requester.id or requester.role in {
-        "admin",
-        "owner",
-        "tenant_admin",
-    }
+    """Tell whether the active requester hosts the event or is a tenant admin."""
+    if requester.archived_at is not None:
+        return False
+    return event.created_by_member_id == requester.id or requester.role in STAFF_ROLES
 
 
 async def event_vote(
@@ -472,26 +454,25 @@ async def _resolve_event_convert_payer(
     tenant_uuid: uuid.UUID,
     paid_by_member_id: str,
 ) -> TenantMember:
-    """Resolve the member who paid the bill of the event."""
-    # Payer sanity check
-    try:
-        paid_by_uuid = uuid.UUID(paid_by_member_id)
-    except ValueError as exc:
-        raise ValueError(f"paid_by_member_id must be UUID: {exc}") from exc
-    payer = await mrepo.get_by_id(paid_by_uuid)
-    if not payer or payer.tenant_id != tenant_uuid:
-        raise ValueError("paid_by_member_id is not a member of this tenant.")
+    """Resolve the member who paid the bill of the event by name or UUID."""
+    payer = await _resolve_member(mrepo, tenant_uuid, paid_by_member_id)
+    if not payer:
+        raise ValueError(
+            f"paid_by_member_id '{paid_by_member_id}' is not a member of this tenant."
+        )
     return payer
 
 
 def _build_conversion_shares(
     payload: EventConvertRequest,
     voter_ids: list[uuid.UUID],
+    *,
+    payer_id: str | None = None,
 ) -> dict[str, int]:
     """Resolve the participants and their share amounts for the conversion."""
     if payload.split_type == "host_pays_all":
         # The host carries the whole expense: one participant, no voters.
-        participant_ids = [str(payload.paid_by_member_id)]
+        participant_ids = [payer_id or str(payload.paid_by_member_id)]
         split_type = "equal"
         custom_splits = None
     else:
@@ -584,7 +565,7 @@ async def event_convert(
     payer = await _resolve_event_convert_payer(
         mrepo, tenant_uuid, payload.paid_by_member_id
     )
-    shares = _build_conversion_shares(payload, attendee_ids)
+    shares = _build_conversion_shares(payload, attendee_ids, payer_id=str(payer.id))
 
     cash_out_repo = CashOutRepo(db)
     cash_out = await cash_out_repo.create_with_line_items(
@@ -637,18 +618,18 @@ async def event_convert(
     )
 
 
-# Re-export the unused resolver so Ruff doesn't strip it
-_ = _resolve_member
-
-
 def _ensure_share_token_admin(
     requester: TenantMember | None,
     tenant_uuid: uuid.UUID,
 ) -> None:
     """Ensure the requester exists in the tenant and may manage share tokens."""
-    if requester is None or requester.tenant_id != tenant_uuid:
+    if (
+        requester is None
+        or requester.tenant_id != tenant_uuid
+        or requester.archived_at is not None
+    ):
         raise ValueError("Requester not found in this tenant.")
-    if requester.role not in {"admin", "owner", "tenant_admin"}:
+    if requester.role not in STAFF_ROLES:
         raise ValueError("Only admins can manage the share token.")
 
 

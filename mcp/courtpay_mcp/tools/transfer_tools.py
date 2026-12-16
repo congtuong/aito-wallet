@@ -4,35 +4,14 @@ import uuid
 from sqlalchemy.ext.asyncio import AsyncSession
 from courtpay_mcp.repositories.member_repo import MemberRepo
 from courtpay_mcp.repositories.transfer_repo import TransferRepo
+from courtpay_mcp.tools._authorization import is_tenant_admin, require_active_member
+from courtpay_mcp.tools._member_resolver import _resolve_member
 from courtpay_mcp.tools._response import fail, ok
 
 
-async def _resolve_member(
-    member_repo: MemberRepo,
-    tenant_uuid: uuid.UUID,
-    member_identifier: str,
-):
-    member = await member_repo.get_by_name(tenant_uuid, member_identifier)
-    if member is not None:
-        return member
-
-    try:
-        member_uuid = uuid.UUID(member_identifier)
-        member = await member_repo.get_by_id(member_uuid)
-        if member and member.tenant_id == tenant_uuid:
-            return member
-        return None
-    except ValueError:
-        return None
-
-
 def _is_admin_or_owner_member(member, tenant_uuid: uuid.UUID) -> bool:
-    """Return True when the member belongs to the tenant and has an admin/owner role."""
-    if not member:
-        return False
-    if member.tenant_id != tenant_uuid:
-        return False
-    return member.role in ("admin", "owner")
+    """Return True when the member is active in the tenant and has a staff role."""
+    return is_tenant_admin(member, tenant_uuid)
 
 
 async def _resolve_transfer_parties(
@@ -63,15 +42,14 @@ async def _authorize_transfer_creation(
     if not requester_member_id:
         return
 
-    requester_uuid = uuid.UUID(requester_member_id)
-    if from_member.id == requester_uuid:
+    denial = "Access denied: only the sender or admins/owners can create transfers."
+    requester_member = await require_active_member(
+        member_repo, tenant_uuid, requester_member_id, denial
+    )
+    if from_member.id == requester_member.id:
         return
-
-    requester_member = await member_repo.get_by_id(requester_uuid)
-    if not _is_admin_or_owner_member(requester_member, tenant_uuid):
-        raise ValueError(
-            "Access denied: only the sender or admins/owners can create transfers."
-        )
+    if not is_tenant_admin(requester_member, tenant_uuid):
+        raise ValueError(denial)
 
 
 async def _resolve_creator_id(
@@ -279,13 +257,17 @@ async def delete_transfer(
 async def _count_transfers_by_status(
     db: AsyncSession, tenant_uuid: uuid.UUID, status: str
 ):
-    """Return the (count, total amount) of transfers in a given status."""
+    """Return the (count, remaining amount) of transfers in a given status.
+
+    ``amount - paid_amount`` is the leftover debt, so a partially paid
+    transfer contributes what is still owed rather than its original size.
+    """
     from sqlalchemy import select, func
     from courtpay_mcp.models.transfer import Transfer
 
     stmt = select(
         func.count(Transfer.id),
-        func.sum(Transfer.amount),
+        func.sum(Transfer.amount - Transfer.paid_amount),
     ).where(
         Transfer.tenant_id == tenant_uuid,
         Transfer.status == status,
@@ -295,23 +277,14 @@ async def _count_transfers_by_status(
     return count or 0, total or 0
 
 
-async def _list_tenant_members(db: AsyncSession, tenant_uuid: uuid.UUID) -> list:
-    """Return the tenant members used for the owed-balance aggregation."""
-    from sqlalchemy import select
-    from courtpay_mcp.models.tenant_member import TenantMember
+async def get_open_transfers_by_status(db: AsyncSession, tenant_id: str) -> dict:
+    """Open transfer amounts per status: what is still on the table, not yet cleared.
 
-    stmt = select(TenantMember).where(TenantMember.tenant_id == tenant_uuid)
-    result = await db.execute(stmt)
-    return list(result.scalars().all())
-
-
-def _sum_owed_balances(members: list) -> int:
-    """Sum the absolute value of every negative (owed) balance."""
-    return sum(abs(m.balance) for m in members if m.balance < 0)
-
-
-async def get_debt_summary(db: AsyncSession, tenant_id: str) -> dict:
-    """Get aggregated debt summary for the group."""
+    Counts and left-over amounts of pending / progressing / partially_paid
+    transfers, summed per status. This is per-transfer gross: a pair with
+    transfers in both directions shows twice here and once, netted, in
+    ``get_pairwise_debts``.
+    """
     tenant_uuid = uuid.UUID(tenant_id)
 
     pending_count, pending_total = await _count_transfers_by_status(
@@ -320,16 +293,22 @@ async def get_debt_summary(db: AsyncSession, tenant_id: str) -> dict:
     progressing_count, progressing_total = await _count_transfers_by_status(
         db, tenant_uuid, "progressing"
     )
+    # Partially paid transfers still hold leftover debt; leaving them out made
+    # the summary count a 100k debt as zero.
+    partially_count, partially_total = await _count_transfers_by_status(
+        db, tenant_uuid, "partially_paid"
+    )
 
-    members = await _list_tenant_members(db, tenant_uuid)
-    total_owed = _sum_owed_balances(members)
+    total_open = pending_total + progressing_total + partially_total
 
     return ok(
-        f"Pending: {pending_count}, In progress: {progressing_count}, Total owed: {total_owed:,} VND",
+        f"Pending: {pending_count}, In progress: {progressing_count}, "
+        f"Partially paid: {partially_count}, Total open: {total_open:,} VND",
         {
             "pending": {"count": pending_count, "total": pending_total},
             "progressing": {"count": progressing_count, "total": progressing_total},
-            "total_owed": total_owed,
+            "partially_paid": {"count": partially_count, "total": partially_total},
+            "total_open": total_open,
         },
     )
 

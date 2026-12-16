@@ -8,6 +8,15 @@
     {
       "user_msg": "tạo bill 400k đánh cầu hôm nay, Alice trả. Chia cho Alice, Bob, Cuong, Dung nhưng Alice tính 2 slot vì dẫn thêm bạn. Tạo đi.",
       "must_call": [
+        "validate_cash_out"
+      ],
+      "forbid": [
+        "create_expense"
+      ]
+    },
+    {
+      "user_msg": "xác nhận tạo expense",
+      "must_call": [
         "create_expense"
       ]
     }

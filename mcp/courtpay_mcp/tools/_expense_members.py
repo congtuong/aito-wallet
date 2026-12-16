@@ -9,6 +9,7 @@ import uuid
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from courtpay_mcp.repositories.member_repo import MemberRepo
+from courtpay_mcp.tools._member_resolver import _resolve_member
 from courtpay_mcp.tools._expense_shares import (
     _apply_discount_to_share_maps,
     calculate_shares,
@@ -20,25 +21,6 @@ from courtpay_mcp.tools._expense_validation import (
     _validate_multi_line_item_discount,
     duplicate_participants_message,
 )
-
-
-async def _resolve_member(
-    repo: MemberRepo,
-    tenant_uuid: uuid.UUID,
-    member_identifier: str,
-):
-    member = await repo.get_by_name(tenant_uuid, member_identifier)
-    if member is not None:
-        return member
-
-    try:
-        member_uuid = uuid.UUID(member_identifier)
-        member = await repo.get_by_id(member_uuid)
-        if member and member.tenant_id == tenant_uuid:
-            return member
-        return None
-    except ValueError:
-        return None
 
 
 async def _resolve_expense_actors(

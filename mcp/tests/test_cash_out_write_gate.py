@@ -151,8 +151,9 @@ async def test_execute_recurring_refuses_a_template_with_a_zero_price_line(db_se
     member_token = member_id_var.set(str(alice.id))
     try:
         with patch("courtpay_mcp.main.get_db", make_db_override(db_session)):
-            with pytest.raises(ValueError, match="unit_price must be greater than 0"):
-                await execute_recurring(recurring_id=str(recurring.id))
+            result = await execute_recurring(recurring_id=str(recurring.id))
+        assert result["success"] is False
+        assert "unit_price must be greater than 0" in result["message"]
     finally:
         member_id_var.reset(member_token)
         tenant_id_var.reset(tenant_token)

@@ -123,18 +123,17 @@ async def test_create_recurring_public_tool_rejects_discount_above_total(db_sess
     m_token = member_id_var.set(str(alice.id))
     try:
         with patch("courtpay_mcp.main.get_db", make_db_override(db_session)):
-            with pytest.raises(
-                ValueError, match="Recurring discount_amount cannot exceed total_amount"
-            ):
-                await create_recurring(
-                    created_by_name="Alice",
-                    paid_by_name="Alice",
-                    title="Weekly court",
-                    category="booking",
-                    total_amount=120000,
-                    cron_pattern="weekly:mon",
-                    discount_amount=130000,
-                )
+            result = await create_recurring(
+                created_by_name="Alice",
+                paid_by_name="Alice",
+                title="Weekly court",
+                category="booking",
+                total_amount=120000,
+                cron_pattern="weekly:mon",
+                discount_amount=130000,
+            )
+        assert result["success"] is False
+        assert "discount_amount cannot exceed total_amount" in result["message"]
     finally:
         member_id_var.reset(m_token)
         tenant_id_var.reset(token)
@@ -323,15 +322,14 @@ async def test_create_transfer_via_mcp_tool(db_session):
     member_token = member_id_var.set(str(bob.id))
     try:
         with patch("courtpay_mcp.main.get_db", make_db_override(db_session)):
-            with pytest.raises(
-                ValueError, match="Access denied: only the sender or admins"
-            ):
-                await create_transfer(
-                    from_name="Alice",
-                    to_name="Bob",
-                    amount=40000,
-                    description="Lend",
-                )
+            result = await create_transfer(
+                from_name="Alice",
+                to_name="Bob",
+                amount=40000,
+                description="Lend",
+            )
+        assert result["success"] is False
+        assert "Access denied: only the sender or admins" in result["message"]
     finally:
         member_id_var.reset(member_token)
 
@@ -393,14 +391,13 @@ async def test_update_transfer_via_mcp_tool(db_session):
     member_token = member_id_var.set(str(charlie.id))
     try:
         with patch("courtpay_mcp.main.get_db", make_db_override(db_session)):
-            with pytest.raises(
-                ValueError, match="only the sender, receiver, or admins/owners"
-            ):
-                await update_transfer(
-                    transfer_id=str(t.id),
-                    amount=15000,
-                    status="completed",
-                )
+            result = await update_transfer(
+                transfer_id=str(t.id),
+                amount=15000,
+                status="completed",
+            )
+        assert result["success"] is False
+        assert "only the sender, receiver, or admins/owners" in result["message"]
     finally:
         member_id_var.reset(member_token)
 
@@ -415,11 +412,15 @@ async def test_update_transfer_via_mcp_tool(db_session):
             assert result["success"] is True
             assert result["data"]["description"] == "Updated lend"
 
-            with pytest.raises(ValueError, match="only admins/owners can change"):
-                await update_transfer(transfer_id=str(t.id), amount=15000)
+            change_result = await update_transfer(transfer_id=str(t.id), amount=15000)
+            assert change_result["success"] is False
+            assert "only admins/owners can change" in change_result["message"]
 
-            with pytest.raises(ValueError, match="only the receiver can approve"):
-                await update_transfer(transfer_id=str(t.id), status="completed")
+            approve_result = await update_transfer(
+                transfer_id=str(t.id), status="completed"
+            )
+            assert approve_result["success"] is False
+            assert "only the receiver can approve" in approve_result["message"]
     finally:
         member_id_var.reset(member_token)
 

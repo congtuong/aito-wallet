@@ -7,7 +7,7 @@ in order, and the completion chunk only produces the cleanup events.
 """
 import json
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, AsyncIterator, List, Tuple, Union
 
 from ag_ui.core import (
@@ -33,6 +33,7 @@ from courtpay_agents.agent.agui.chunks import (
     extract_response_chunk_content,
     extract_team_response_chunk_content,
 )
+from courtpay_agents.agent.grounding import apply_grounding
 
 
 def _extract_chunk_content(
@@ -404,6 +405,8 @@ class _StreamState:
     message_started: bool = False
     completion_chunk: Union[RunOutputEvent, TeamRunOutputEvent] | None = None
     stream_completed: bool = False
+    buffered_text_events: List[BaseEvent] = field(default_factory=list)
+    executed_tool_names: List[str] = field(default_factory=list)
 
 
 async def _stream_chunk_events(
@@ -440,12 +443,35 @@ async def _stream_completion_events(
         yield emit_event
 
 
+_TEXT_EVENT_TYPES = frozenset(
+    {
+        EventType.TEXT_MESSAGE_START,
+        EventType.TEXT_MESSAGE_CONTENT,
+        EventType.TEXT_MESSAGE_END,
+    }
+)
+
+
+def _record_tool_name(
+    chunk: Union[RunOutputEvent, TeamRunOutputEvent],
+    state: _StreamState,
+) -> None:
+    """Remember the tools executed so grounding knows the turn used data."""
+    if not (_is_tool_call_started(chunk) or _is_tool_call_completed(chunk)):
+        return
+    tool = getattr(chunk, "tool", None)
+    name = getattr(tool, "tool_name", None)
+    if isinstance(name, str) and name and name not in state.executed_tool_names:
+        state.executed_tool_names.append(name)
+
+
 async def _stream_regular_chunks(
     response_stream: AsyncIterator[Union[RunOutputEvent, TeamRunOutputEvent]],
     state: _StreamState,
     event_buffer: EventBuffer,
+    route_tools: tuple[str, ...],
 ) -> AsyncIterator[BaseEvent]:
-    """Yield the events of every regular chunk, capturing the completion chunk."""
+    """Yield tool/step events; buffer text events until grounding is decided."""
     async for chunk in response_stream:
         # Check if this is a completion event
         if _is_completion_chunk(chunk):
@@ -453,9 +479,62 @@ async def _stream_regular_chunks(
             state.completion_chunk = chunk
             state.stream_completed = True
         else:
-            # Process regular chunk immediately
+            _record_tool_name(chunk, state)
+            # Buffer text events so an ungrounded final answer can be replaced
+            # before anything reaches the client. A tool event must come after
+            # the text that preceded it, so flush buffered text first.
+            events_from_chunk: List[BaseEvent] = []
             async for emit_event in _stream_chunk_events(chunk, state, event_buffer):
-                yield emit_event
+                events_from_chunk.append(emit_event)
+            for emit_event in events_from_chunk:
+                if emit_event.type in _TEXT_EVENT_TYPES:
+                    state.buffered_text_events.append(emit_event)
+                else:
+                    if state.buffered_text_events and state.executed_tool_names:
+                        for flushed in _flush_buffered_text(state, route_tools):
+                            yield flushed
+                        state.buffered_text_events.clear()
+                    yield emit_event
+
+
+def _flush_buffered_text(
+    state: _StreamState,
+    route_tools: tuple[str, ...],
+) -> List[BaseEvent]:
+    """Return the text events after enforcing the grounding rule."""
+    raw_text = "".join(
+        getattr(event, "delta", "")
+        for event in state.buffered_text_events
+        if event.type == EventType.TEXT_MESSAGE_CONTENT
+    )
+    grounded_text = apply_grounding(
+        raw_text, state.executed_tool_names, route_tools
+    )
+    if grounded_text == raw_text:
+        return list(state.buffered_text_events)
+
+    # The streamed text was an ungrounded claim: replace it with one complete
+    # grounded message. No message remains open for completion cleanup.
+    state.message_started = False
+    if not grounded_text:
+        return []
+    message_id = str(uuid.uuid4())
+    return [
+        TextMessageStartEvent(
+            type=EventType.TEXT_MESSAGE_START,
+            message_id=message_id,
+            role="assistant",
+        ),
+        TextMessageContentEvent(
+            type=EventType.TEXT_MESSAGE_CONTENT,
+            message_id=message_id,
+            delta=grounded_text,
+        ),
+        TextMessageEndEvent(
+            type=EventType.TEXT_MESSAGE_END,
+            message_id=message_id,
+        ),
+    ]
 
 
 # Async version - thin wrapper
@@ -463,12 +542,18 @@ async def async_stream_agno_response_as_agui_events(
     response_stream: AsyncIterator[Union[RunOutputEvent, TeamRunOutputEvent]],
     thread_id: str,
     run_id: str,
+    route_tools: tuple[str, ...] = (),
 ) -> AsyncIterator[BaseEvent]:
     """Map the Agno response stream to AG-UI format, handling event ordering constraints."""
     state = _StreamState()
     event_buffer = EventBuffer()
 
-    async for emit_event in _stream_regular_chunks(response_stream, state, event_buffer):
+    async for emit_event in _stream_regular_chunks(
+        response_stream, state, event_buffer, route_tools
+    ):
+        yield emit_event
+
+    for emit_event in _flush_buffered_text(state, route_tools):
         yield emit_event
 
     # Process ONLY completion cleanup events, not content from completion chunk

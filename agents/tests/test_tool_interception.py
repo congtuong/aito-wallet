@@ -2,15 +2,14 @@
 
 from unittest.mock import Mock
 
-
 from courtpay_agents.agent.execution.interceptor import (
     _is_recoverable_failure,
     _maybe_advance_task_plan,
     _maybe_save_retryable_plan,
     intercept_tool_result,
+    reset_tool_call_ledger,
 )
 from courtpay_agents.agent.execution.types import Task, TaskPlan
-
 
 # --- _is_recoverable_failure ---
 
@@ -237,3 +236,182 @@ def test_maybe_save_extracts_reason_from_string_result():
     )
     pending = agent.session_state["execution_state"]["pending_action"]
     assert pending["reason"] == "timeout"
+
+
+# --- per-turn call ledger ---------------------------------------------------
+
+
+async def test_a_repeated_identical_call_is_answered_from_the_ledger():
+    mock_func = Mock(return_value={"success": True, "data": [1]})
+    agent = Mock()
+    agent.session_state = {}
+    reset_tool_call_ledger(agent)
+
+    first = await intercept_tool_result(
+        "list_expenses", mock_func, {"limit": 5}, agent=agent
+    )
+    second = await intercept_tool_result(
+        "list_expenses", mock_func, {"limit": 5}, agent=agent
+    )
+
+    assert first == {"success": True, "data": [1]}
+    assert second["success"] is False
+    assert "không gọi lại" in second["message"]
+    mock_func.assert_called_once()
+
+
+async def test_a_call_with_different_arguments_still_runs():
+    mock_func = Mock(return_value={"success": True})
+    agent = Mock()
+    agent.session_state = {}
+    reset_tool_call_ledger(agent)
+
+    await intercept_tool_result("get_expense_detail", mock_func, {"id": "a"}, agent=agent)
+    await intercept_tool_result("get_expense_detail", mock_func, {"id": "b"}, agent=agent)
+
+    assert mock_func.call_count == 2
+
+
+async def test_a_failed_call_is_not_remembered():
+    """A failure may be retried: only a successful call makes a repeat useless."""
+    mock_func = Mock(return_value={"success": False, "message": "not found"})
+    agent = Mock()
+    agent.session_state = {}
+    reset_tool_call_ledger(agent)
+
+    await intercept_tool_result("get_member", mock_func, {"id": "m1"}, agent=agent)
+    await intercept_tool_result("get_member", mock_func, {"id": "m1"}, agent=agent)
+
+    assert mock_func.call_count == 2
+
+
+async def test_without_the_pre_hook_nothing_is_blocked():
+    """Callers that never run the pre-hook keep the old behaviour."""
+    mock_func = Mock(return_value={"success": True})
+    agent = Mock()
+    agent.session_state = {}
+
+    await intercept_tool_result("list_members", mock_func, {}, agent=agent)
+    await intercept_tool_result("list_members", mock_func, {}, agent=agent)
+
+    assert mock_func.call_count == 2
+
+
+async def test_reset_clears_the_ledger_between_turns():
+    mock_func = Mock(return_value={"success": True})
+    agent = Mock()
+    agent.session_state = {}
+    reset_tool_call_ledger(agent)
+    await intercept_tool_result("list_members", mock_func, {}, agent=agent)
+
+    reset_tool_call_ledger(agent)
+    await intercept_tool_result("list_members", mock_func, {}, agent=agent)
+
+    assert mock_func.call_count == 2
+
+
+async def test_a_read_after_a_write_runs_again():
+    """list -> create -> list: the second read must see the new expense.
+
+    The ledger used to keep the first read's fingerprint, so the only fresh
+    read in the turn was refused with "already called".
+    """
+    calls = []
+
+    def fake(name, result):
+        def run(**kwargs):
+            calls.append(name)
+            return result
+
+        return run
+
+    agent = Mock()
+    agent.session_state = {}
+    reset_tool_call_ledger(agent)
+
+    await intercept_tool_result("list_expenses", fake("read-1", {"success": True}), {}, agent=agent)
+    await intercept_tool_result(
+        "create_expense",
+        fake("write", {"success": True}),
+        {"title": "Cầu", "total_amount": 100},
+        agent=agent,
+    )
+    await intercept_tool_result("list_expenses", fake("read-2", {"success": True}), {}, agent=agent)
+
+    assert calls == ["read-1", "write", "read-2"]
+
+
+async def test_a_write_is_never_deduped():
+    """Two identical writes are the caller's decision, not the ledger's."""
+    mock_func = Mock(return_value={"success": True})
+    agent = Mock()
+    agent.session_state = {}
+    reset_tool_call_ledger(agent)
+
+    await intercept_tool_result(
+        "create_expense", mock_func, {"title": "x", "total_amount": 1}, agent=agent
+    )
+    await intercept_tool_result(
+        "create_expense", mock_func, {"title": "x", "total_amount": 1}, agent=agent
+    )
+
+    assert mock_func.call_count == 2
+
+
+async def test_an_unconfirmed_turn_cannot_run_a_write_tool():
+    mock_func = Mock(return_value={"success": True})
+    agent = Mock()
+    agent.session_state = {}
+    agent._write_confirmed = False
+    reset_tool_call_ledger(agent)
+
+    result = await intercept_tool_result(
+        "create_expense",
+        mock_func,
+        {"title": "x", "total_amount": 1},
+        agent=agent,
+    )
+
+    assert mock_func.call_count == 0
+    assert result["success"] is False
+    assert "xác nhan" in result["message"].lower()
+
+
+async def test_confirmed_turn_can_run_multiple_planned_writes():
+    mock_func = Mock(return_value={"success": True})
+    agent = Mock()
+    agent.session_state = {}
+    agent._write_confirmed = True
+    reset_tool_call_ledger(agent)
+
+    first = await intercept_tool_result(
+        "create_expense",
+        mock_func,
+        {"title": "x", "total_amount": 1},
+        agent=agent,
+    )
+    second = await intercept_tool_result(
+        "add_member",
+        mock_func,
+        {"name": "Alice", "phone": "0900000000"},
+        agent=agent,
+    )
+
+    assert first == {"success": True}
+    assert second == {"success": True}
+    assert mock_func.call_count == 2
+
+
+async def test_reads_and_telegram_delivery_run_without_confirmation():
+    mock_func = Mock(return_value={"success": True})
+    agent = Mock()
+    agent.session_state = {}
+    agent._write_confirmed = False
+    reset_tool_call_ledger(agent)
+
+    await intercept_tool_result("list_members", mock_func, {}, agent=agent)
+    await intercept_tool_result(
+        "send_message", mock_func, {"message": "hi"}, agent=agent
+    )
+
+    assert mock_func.call_count == 2

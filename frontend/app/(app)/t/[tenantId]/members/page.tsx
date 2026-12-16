@@ -66,8 +66,8 @@ export default function MembersPage({
 
   const [view, setView] = useState<View>("list");
   // Mount a view on first visit, then keep it behind <Activity> so switching
-  // list <-> balances preserves DOM, scroll, and table state instead of
-  // remounting and replaying the entrance animation.
+  // list <-> balances preserves DOM, scroll, and table state; the CSS reveal
+  // on each view replays when it becomes visible again.
   const [visitedViews, setVisitedViews] = useState<ReadonlySet<View>>(
     () => new Set(["list"]),
   );
@@ -347,7 +347,7 @@ export default function MembersPage({
 
         {/* Search — list view only, sits in its own compact row. */}
         {view === "list" && (
-          <div className="animate-section flex flex-wrap items-center justify-between gap-3">
+          <div className="animate-page-in flex flex-wrap items-center justify-between gap-3">
             <div className="relative w-full md:w-80">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
               <Input
@@ -369,6 +369,7 @@ export default function MembersPage({
                 members={filteredMembers}
                 loading={members.loading}
                 tenantId={tenantId}
+                contentKey={`${members.page}:${debouncedQuery}:${filter}`}
                 emptyVariant={emptyVariant}
                 hasActiveFilter={hasActiveFilter}
                 onClearFilter={() => {
@@ -399,7 +400,7 @@ export default function MembersPage({
         </div>
 
         {view === "list" && members.totalPages > 1 && (
-          <div className="animate-section">
+          <div className="animate-page-in">
             <PaginationControls
               currentPage={members.page}
               totalPages={members.totalPages}

@@ -133,6 +133,19 @@ jest.mock("@/lib/api", () => ({
       my_credit: 0,
     }),
   },
+  recurringApi: {
+    list: jest.fn().mockResolvedValue({
+      items: [],
+      total: 0,
+      page: 1,
+      page_size: 5,
+      pages: 0,
+    }),
+    create: jest.fn(),
+    update: jest.fn(),
+    toggle: jest.fn(),
+    delete: jest.fn(),
+  },
   settlementApi: {
     list: jest.fn().mockResolvedValue([]),
     debtPairs: jest.fn().mockResolvedValue([]),

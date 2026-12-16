@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import QRCode from "qrcode";
 import { Copy, ExternalLink, RotateCw, Loader2 } from "lucide-react";
 import { toast } from "sonner";
@@ -19,6 +19,8 @@ interface QrCardProps {
 
 export function QrCard({ tenantId, tenantName, joinBaseUrl }: QrCardProps) {
   const { t } = useLocale();
+  const tRef = useRef(t);
+  tRef.current = t;
   const [token, setToken] = useState<string | null>(null);
   const [qrUrl, setQrUrl] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -49,7 +51,7 @@ export function QrCard({ tenantId, tenantName, joinBaseUrl }: QrCardProps) {
         if (!cancelled) setToken(res.share_token ?? null);
       } catch (err) {
         console.error("Failed to load share token", err);
-        toast.error(t("settings.qr.loadFailed"));
+        toast.error(tRef.current("settings.qr.loadFailed"));
       } finally {
         if (!cancelled) setIsLoading(false);
       }
@@ -58,7 +60,8 @@ export function QrCard({ tenantId, tenantName, joinBaseUrl }: QrCardProps) {
     return () => {
       cancelled = true;
     };
-  }, [tenantId, t]);
+    // Load once per tenant; locale changes only alter copy, not the token.
+  }, [tenantId]);
 
   useEffect(() => {
     if (!joinUrl) {

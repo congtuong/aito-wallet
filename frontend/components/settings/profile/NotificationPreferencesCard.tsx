@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Bell, Check, Loader2, Mail, Send } from "lucide-react";
 import { toast } from "sonner";
 
@@ -55,6 +55,8 @@ function Toggle({
 export function NotificationPreferencesCard({
   t,
 }: NotificationPreferencesCardProps) {
+  const tRef = useRef(t);
+  tRef.current = t;
   const [preferences, setPreferences] = useState<NotificationPreferences | null>(
     null,
   );
@@ -70,7 +72,9 @@ export function NotificationPreferencesCard({
       })
       .catch((error) => {
         console.error("Failed to load notification preferences:", error);
-        if (!cancelled) toast.error(t("profile.notifications.toast.loadFailed"));
+        if (!cancelled) {
+          toast.error(tRef.current("profile.notifications.toast.loadFailed"));
+        }
       })
       .finally(() => {
         if (!cancelled) setIsLoading(false);
@@ -78,7 +82,8 @@ export function NotificationPreferencesCard({
     return () => {
       cancelled = true;
     };
-  }, [t]);
+    // Load once per mount; changing locale must not reset the switches.
+  }, []);
 
   async function toggle(channel: ExternalChannel) {
     if (!preferences || saving) return;

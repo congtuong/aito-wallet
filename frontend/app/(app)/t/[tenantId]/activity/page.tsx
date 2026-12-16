@@ -35,6 +35,7 @@ export default function ActivityPage({
   return (
     <div className="space-y-6 pb-20">
       <PageHero
+        className="animate-page-in"
         title={label("activity.title", "Activity Log")}
         subtitle={label(
           "activity.subtitle",
@@ -42,7 +43,10 @@ export default function ActivityPage({
         )}
       />
 
-      <div className="flex flex-wrap gap-2" data-testid="activity-filter-row">
+      <div
+        className="animate-page-in flex flex-wrap gap-2"
+        data-testid="activity-filter-row"
+      >
         <FilterChip
           label={label("activity.filter.all", "All events")}
           active={eventFilter === undefined}

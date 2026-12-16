@@ -8,7 +8,7 @@ interface UsePaginatedDataOptions<T> {
   deps?: unknown[];
 }
 
-interface UsePaginatedDataReturn<T> {
+export interface UsePaginatedDataReturn<T> {
   items: T[];
   /** Server count of every row matching the query, not just this page. */
   total: number;

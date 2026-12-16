@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
 import { Label } from "@/components/settings/ui/label";
@@ -22,6 +22,10 @@ interface BankConfigFormProps {
 
 export function BankConfigForm({ t, onConfigChange }: BankConfigFormProps) {
   const { setPreferredBankApp: syncPreferredBankApp } = useAuth();
+  const tRef = useRef(t);
+  tRef.current = t;
+  const onConfigChangeRef = useRef(onConfigChange);
+  onConfigChangeRef.current = onConfigChange;
   const [bankAccount, setBankAccount] =
     useState<UserBankAccountResponse | null>(null);
   const [bankBin, setBankBin] = useState("");
@@ -34,6 +38,7 @@ export function BankConfigForm({ t, onConfigChange }: BankConfigFormProps) {
   const [bankOptions, setBankOptions] = useState<BankOption[]>([]);
 
   useEffect(() => {
+    let cancelled = false;
     async function loadBankAccount() {
       try {
         setIsLoading(true);
@@ -41,6 +46,7 @@ export function BankConfigForm({ t, onConfigChange }: BankConfigFormProps) {
           userBankAccountApi.get(),
           bankListApi.list(),
         ]);
+        if (cancelled) return;
         setBankAccount(data);
         setBankBin(data.bank_bin ?? "");
         setBankAccountNumber(data.bank_account_number ?? "");
@@ -52,15 +58,20 @@ export function BankConfigForm({ t, onConfigChange }: BankConfigFormProps) {
         // Notify parent of initial status
         updateParentSummary(data, options, data.bank_bin ?? "");
       } catch (error) {
+        if (cancelled) return;
         console.error("Failed to load bank account:", error);
-        toast.error(t("profile.bank.toast.loadFailed"));
+        toast.error(tRef.current("profile.bank.toast.loadFailed"));
       } finally {
-        setIsLoading(false);
+        if (!cancelled) setIsLoading(false);
       }
     }
 
     loadBankAccount();
-  }, [t]);
+    return () => {
+      cancelled = true;
+    };
+    // Load once per mount; locale changes only alter copy, not the account.
+  }, []);
 
   const updateParentSummary = (
     account: UserBankAccountResponse | null,
@@ -68,7 +79,7 @@ export function BankConfigForm({ t, onConfigChange }: BankConfigFormProps) {
     bin: string
   ) => {
     if (!account?.is_configured) {
-      onConfigChange(false, "");
+      onConfigChangeRef.current(false, "");
       return;
     }
     const selectedBank = options.find((b) => b.bin === bin);
@@ -76,7 +87,10 @@ export function BankConfigForm({ t, onConfigChange }: BankConfigFormProps) {
       ? selectedBank.shortName || selectedBank.name
       : bin || "";
     const masked = maskBankAccountNumber(account.bank_account_number);
-    onConfigChange(true, bankName ? `${bankName} • ${masked}` : masked);
+    onConfigChangeRef.current(
+      true,
+      bankName ? `${bankName} • ${masked}` : masked,
+    );
   };
 
   async function handleSaveBankAccount() {

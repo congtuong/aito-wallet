@@ -37,6 +37,13 @@ const EMPTY: MemberDetailData = {
   events: [],
 };
 
+interface DetailState {
+  scope: string | null;
+  data: MemberDetailData;
+  error: string | null;
+  settled: boolean;
+}
+
 /**
  * Everything the member detail sheet renders, in one load.
  *
@@ -51,41 +58,61 @@ export function useMemberDetailData(
   memberId: string | null,
   enabled: boolean = true,
 ): { data: MemberDetailData; loading: boolean; error: string | null } {
-  const [data, setData] = useState<MemberDetailData>(EMPTY);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const scope = enabled && memberId ? `${tenantId}\u0000${memberId}` : null;
+  const [state, setState] = useState<DetailState>({
+    scope: null,
+    data: EMPTY,
+    error: null,
+    settled: false,
+  });
 
   useEffect(() => {
-    if (!enabled || !memberId) return;
+    if (!scope || !memberId) return;
     const id = memberId;
     let cancelled = false;
-    setLoading(true);
-    setError(null);
-    setData(EMPTY);
 
     async function load() {
-      try {
-        const member = await memberApi.getById(tenantId, id);
-        if (cancelled) return;
-        setData((current) => ({ ...current, member }));
+      // Run all five requests together and commit one complete snapshot.
+      // The old implementation rendered the header/tabs as soon as the
+      // member lookup resolved, then repainted every number when the other
+      // four calls landed — a visible two-pass load.
+      const [memberResp, transfersResp, pairsResp, activityResp, eventsResp] =
+        await Promise.allSettled([
+          memberApi.getById(tenantId, id),
+          // The charts read the last six months plus anything still open.
+          // The endpoint bounds that server-side; walking pages here
+          // downloaded the member's entire settled history to draw it.
+          transferApi.memberHistory(tenantId, id),
+          settlementApi.allPairs(tenantId, id),
+          activityApi.list(tenantId, {
+            page: 1,
+            page_size: 20,
+            actor: id,
+          }),
+          eventApi.list(tenantId, { page: 1, page_size: 50 }),
+        ]);
 
-        const [transfersResp, pairsResp, activityResp, eventsResp] =
-          await Promise.allSettled([
-            // The charts read the last six months plus anything still open.
-            // The endpoint bounds that server-side; walking pages here
-            // downloaded the member's entire settled history to draw it.
-            transferApi.memberHistory(tenantId, id),
-            settlementApi.allPairs(tenantId, id),
-            activityApi.list(tenantId, {
-              page: 1,
-              page_size: 20,
-              actor: id,
-            }),
-            eventApi.list(tenantId, { page: 1, page_size: 50 }),
-          ]);
+      if (cancelled) return;
 
-        if (cancelled) return;
-        setData({
+      if (memberResp.status === "rejected") {
+        const err = memberResp.reason;
+        const message =
+          err instanceof Error && err.message
+            ? err.message
+            : "Failed to load member";
+        setState((previous) => ({
+          scope,
+          data: previous.scope === scope ? previous.data : EMPTY,
+          error: message,
+          settled: true,
+        }));
+        return;
+      }
+
+      const member = memberResp.value;
+      setState({
+        scope,
+        data: {
           member,
           transfers:
             transfersResp.status === "fulfilled" ? transfersResp.value : [],
@@ -107,24 +134,22 @@ export function useMemberDetailData(
                   (event) => event.created_by_member_id === id,
                 )
               : [],
-        });
-      } catch (err) {
-        if (cancelled) return;
-        setError(
-          err instanceof Error && err.message
-            ? err.message
-            : "Failed to load member",
-        );
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
+        },
+        error: null,
+        settled: true,
+      });
     }
 
     void load();
     return () => {
       cancelled = true;
     };
-  }, [tenantId, memberId, enabled]);
+  }, [scope, tenantId, memberId]);
 
-  return { data, loading, error };
+  const active = scope !== null && state.scope === scope;
+  return {
+    data: active ? state.data : EMPTY,
+    loading: scope !== null && !(active && state.settled),
+    error: active ? state.error : null,
+  };
 }

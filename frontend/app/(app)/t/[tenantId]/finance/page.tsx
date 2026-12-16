@@ -25,6 +25,7 @@ import { SettleTab } from "@/components/finance/SettleTab";
 import { FinanceSnapshot } from "@/components/finance/FinanceSnapshot";
 import { FinanceTabs } from "@/components/finance/FinanceTabs";
 import { useSettlementTabData } from "@/components/finance/hooks/use-settlement-tab-data";
+import { useRecurringTabData } from "@/components/finance/hooks/use-recurring-tab-data";
 import type { ActivityFilter } from "@/components/finance/parts/ActivityFilterBar";
 import { PageHero } from "@/components/layouts/PageHero";
 import { HandCoins, Plus, Loader2 } from "lucide-react";
@@ -200,7 +201,10 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
 
   const { member: currentMember, loading: currentMemberLoading } =
     useCurrentTenantMemberState(tenantId);
-  const settlement = useSettlementTabData(tenantId, currentMember?.id ?? null);
+  const settlement = useSettlementTabData(tenantId);
+  // Start the Recurring queries with the page so its first tab visit paints
+  // rows instead of mounting a spinner while the API request finally starts.
+  const recurring = useRecurringTabData(tenantId);
 
   useEffect(() => {
     // Legacy links may point at the old split tabs (?tab=transfers, …).
@@ -450,7 +454,12 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
 
         {visitedTabs.has("recurring") && (
           <TabTransition tabKey="recurring" active={activeTab === "recurring"}>
-            <RecurringTab tenantId={tenantId} />
+            <RecurringTab
+              tenantId={tenantId}
+              recurring={recurring.recurring}
+              counts={recurring.counts}
+              refreshCounts={recurring.refreshCounts}
+            />
           </TabTransition>
         )}
 

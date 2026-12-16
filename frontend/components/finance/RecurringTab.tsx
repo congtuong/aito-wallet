@@ -1,12 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
-import { usePaginatedData } from "@/components/finance/hooks/use-paginated-data";
+import type { UsePaginatedDataReturn } from "@/components/finance/hooks/use-paginated-data";
+import type { RecurringCounts } from "@/components/finance/hooks/use-recurring-tab-data";
 import { useLocale } from "@/components/members/context/locale-context";
 import { toIntlLocale } from "@/lib/i18n";
 import { recurringApi } from "@/lib/api";
-import { useDataRefresh } from "@/lib/hooks/use-data-refresh";
 import { RecurringCreateDialog } from "./parts/RecurringCreateDialog";
 import { RecurringDeleteDialog } from "./parts/RecurringDeleteDialog";
 import { RecurringEditDialog } from "./parts/RecurringEditDialog";
@@ -22,9 +22,17 @@ import type {
 
 interface RecurringTabProps {
   tenantId: string;
+  recurring: UsePaginatedDataReturn<RecurringCashOutResponse>;
+  counts: RecurringCounts;
+  refreshCounts: () => void;
 }
 
-export function RecurringTab({ tenantId }: RecurringTabProps) {
+export function RecurringTab({
+  tenantId,
+  recurring,
+  counts,
+  refreshCounts,
+}: RecurringTabProps) {
   const { t, locale } = useLocale();
   const intlLocale = toIntlLocale(locale);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
@@ -34,39 +42,6 @@ export function RecurringTab({ tenantId }: RecurringTabProps) {
   // decided the visible state, which may not be the stored one.
   const [busyId, setBusyId] = useState<string | null>(null);
   const busyRef = useRef<string | null>(null);
-
-  const recurring = usePaginatedData<RecurringCashOutResponse>({
-    fetcher: useCallback(
-      (page, pageSize) => recurringApi.list(tenantId, page, pageSize),
-      [tenantId],
-    ),
-    deps: [tenantId],
-  });
-
-  // The list is paginated, so its rows cannot answer "how many recurring
-  // entries are active". Two one-row queries return the server totals over the
-  // whole table (the list endpoint supports `is_active`).
-  const [counts, setCounts] = useState({ total: 0, active: 0 });
-  const refreshCounts = useCallback(() => {
-    Promise.all([
-      recurringApi.list(tenantId, 1, 1),
-      recurringApi.list(tenantId, 1, 1, { is_active: true }),
-    ])
-      .then(([all, active]) =>
-        setCounts({ total: all.total, active: active.total }),
-      )
-      .catch(() => {});
-  }, [tenantId]);
-  const countsTenantRef = useRef<string | null>(null);
-
-  useEffect(() => {
-    // Activity reconnects effects when this hidden tab becomes visible again;
-    // only fetch counts once per tenant (or after an explicit data refresh).
-    if (countsTenantRef.current === tenantId) return;
-    countsTenantRef.current = tenantId;
-    refreshCounts();
-  }, [refreshCounts, tenantId]);
-  useDataRefresh(refreshCounts);
 
   const pausedCount = Math.max(0, counts.total - counts.active);
 

@@ -247,10 +247,14 @@ export default function CalendarPage({
 
   const allOn = statusFilter.size === ALL_STATUSES.length;
   const allOff = statusFilter.size === 0;
+  const filterKey = statusesForHook
+    ? [...statusesForHook].sort().join(",")
+    : "all";
 
   return (
     <div className="space-y-4 pb-24">
       <PageHero
+        className="animate-page-in"
         title={t("events.calendar.title")}
         subtitle={t("events.calendar.subtitle")}
         actions={
@@ -277,7 +281,7 @@ export default function CalendarPage({
       />
 
       {/* Status chip filter row */}
-      <div className="flex flex-wrap items-center gap-2 px-1">
+      <div className="animate-page-in flex flex-wrap items-center gap-2 px-1">
         <button
           type="button"
           onClick={() =>
@@ -334,6 +338,7 @@ export default function CalendarPage({
         onMonthChange={setMonthAnchor}
         events={events}
         loading={isLoading}
+        filterKey={filterKey}
         selectedDate={selectedDate}
         onDaySelect={handleDaySelect}
         onEventClick={openEventInModal}

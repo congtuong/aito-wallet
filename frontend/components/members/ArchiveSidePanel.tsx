@@ -102,14 +102,18 @@ export function ArchiveSidePanel({
           <div className="flex-1 overflow-y-auto custom-scrollbar">
             {loading ? (
               <ArchiveLoadingState t={t} />
-            ) : filtered.length === 0 ? (
-              <ArchiveEmptyState t={t} hasAnyArchived={items.length > 0} />
             ) : (
-              <ArchiveMemberTable
-                t={t}
-                members={filtered}
-                onRestore={setRestoreTarget}
-              />
+              <div className="animate-page-in">
+                {filtered.length === 0 ? (
+                  <ArchiveEmptyState t={t} hasAnyArchived={items.length > 0} />
+                ) : (
+                  <ArchiveMemberTable
+                    t={t}
+                    members={filtered}
+                    onRestore={setRestoreTarget}
+                  />
+                )}
+              </div>
             )}
           </div>
         </div>

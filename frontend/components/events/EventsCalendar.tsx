@@ -32,6 +32,9 @@ interface Props {
   onMonthChange: (next: Date) => void;
   events: EventListResponse[];
   loading: boolean;
+  /** Changes when the visible status filter changes, so the grid replays its
+   *  reveal without an extra pass when the initial fetch lands. */
+  filterKey?: string;
   selectedDate?: Date | null;
   onDaySelect?: (date: Date) => void;
   onEventClick?: (event: EventListResponse) => void;
@@ -117,6 +120,7 @@ export function EventsCalendar({
   onMonthChange,
   events,
   loading,
+  filterKey = "all",
   selectedDate,
   onDaySelect,
   onEventClick,
@@ -140,8 +144,11 @@ export function EventsCalendar({
   }, [intlLocale, monthAnchor]);
 
   const weekdayLabels = WEEKDAY_LABELS[locale];
+  const anchorYear = monthAnchor.getFullYear();
+  const anchorMonth = monthAnchor.getMonth();
 
-  // Subtle fade when month changes; no per-cell stagger (42 cells too noisy).
+  // Subtle fade when month or status filter changes; no per-cell stagger
+  // (42 cells too noisy). Data arrival alone does not replay the reveal.
   useLayoutEffect(() => whenMotionAllowed(() => {
     const root = containerRef.current;
     if (!root) return;
@@ -155,7 +162,7 @@ export function EventsCalendar({
       });
     }, root);
     return () => ctx.revert();
-  }), [monthAnchor.getFullYear(), monthAnchor.getMonth()]);
+  }), [anchorYear, anchorMonth, filterKey]);
 
   return (
     <div ref={containerRef} className="space-y-4">

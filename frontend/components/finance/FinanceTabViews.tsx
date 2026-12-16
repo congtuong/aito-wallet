@@ -163,11 +163,13 @@ export function ExpensesView({ s }: { s: FinanceTabState }) {
   }
   if (expenses.items.length === 0) {
     return (
-      <EmptyState
-        title={t("finance.expenses.empty.title")}
-        body={t("finance.expenses.empty.body")}
-        icon={<Receipt className="h-7 w-7" />}
-      />
+      <div className="animate-page-in">
+        <EmptyState
+          title={t("finance.expenses.empty.title")}
+          body={t("finance.expenses.empty.body")}
+          icon={<Receipt className="h-7 w-7" />}
+        />
+      </div>
     );
   }
   return (
@@ -250,11 +252,13 @@ export function PaymentsView({ s }: { s: FinanceTabState }) {
   }
   if (payments.items.length === 0) {
     return (
-      <EmptyState
-        title={t("finance.payments.empty.title")}
-        body={t("finance.payments.empty.body")}
-        icon={<ArrowDownLeft className="h-7 w-7" />}
-      />
+      <div className="animate-page-in">
+        <EmptyState
+          title={t("finance.payments.empty.title")}
+          body={t("finance.payments.empty.body")}
+          icon={<ArrowDownLeft className="h-7 w-7" />}
+        />
+      </div>
     );
   }
   return (
@@ -365,11 +369,13 @@ export function TransfersView({ s }: { s: FinanceTabState }) {
   }
   if (transfers.items.length === 0) {
     return (
-      <EmptyState
-        title={t("finance.transfers.empty.title")}
-        body={t("finance.transfers.empty.body")}
-        icon={<ArrowRightLeft className="h-7 w-7" />}
-      />
+      <div className="animate-page-in">
+        <EmptyState
+          title={t("finance.transfers.empty.title")}
+          body={t("finance.transfers.empty.body")}
+          icon={<ArrowRightLeft className="h-7 w-7" />}
+        />
+      </div>
     );
   }
   return (

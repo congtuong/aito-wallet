@@ -24,6 +24,7 @@ export default function ArchivePage({
   return (
     <div className="space-y-6 pb-20">
       <PageHero
+        className="animate-page-in"
         icon={<ArchiveIcon className="h-5 w-5" />}
         title={t("members.archive.title")}
         subtitle={t("members.archive.subtitle")}
@@ -40,7 +41,7 @@ export default function ArchivePage({
         }
       />
 
-      <Card className="rounded-xl border border-border bg-card">
+      <Card className="animate-page-in rounded-xl border border-border bg-card">
         <CardContent className="p-6">
           <div className="flex items-center gap-3 text-sm text-muted-foreground">
             <Loader2 className="h-4 w-4 animate-spin" />

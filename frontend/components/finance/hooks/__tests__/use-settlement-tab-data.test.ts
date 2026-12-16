@@ -37,9 +37,7 @@ describe("useSettlementTabData", () => {
     listMock.mockRejectedValueOnce(new Error("batches down"));
     simplifiedMock.mockResolvedValueOnce([PAIR]);
 
-    const { result } = renderHook(() =>
-      useSettlementTabData("tenant-1", "me"),
-    );
+    const { result } = renderHook(() => useSettlementTabData("tenant-1"));
 
     await waitFor(() => {
       expect(result.current.loading).toBe(false);
@@ -54,9 +52,7 @@ describe("useSettlementTabData", () => {
     listMock.mockResolvedValueOnce([BATCH]);
     simplifiedMock.mockResolvedValueOnce([PAIR]);
 
-    const { result } = renderHook(() =>
-      useSettlementTabData("tenant-1", "me"),
-    );
+    const { result } = renderHook(() => useSettlementTabData("tenant-1"));
 
     await waitFor(() => {
       expect(result.current.loading).toBe(false);

@@ -31,10 +31,7 @@ export interface SettlementTabData {
  * Keeping the fetch above both surfaces makes the first tab switch render
  * the ready copy with no duplicate request.
  */
-export function useSettlementTabData(
-  tenantId: string,
-  currentMemberId: string | null,
-): SettlementTabData {
+export function useSettlementTabData(tenantId: string): SettlementTabData {
   const [refreshKey, setRefreshKey] = useState(0);
   const [state, setState] = useState<SettlementState>({
     scope: null,
@@ -45,10 +42,7 @@ export function useSettlementTabData(
   const refresh = useCallback(() => setRefreshKey((key) => key + 1), []);
   useDataRefresh(refresh);
 
-  const scope = currentMemberId ? `${tenantId}:${currentMemberId}` : null;
-
   useEffect(() => {
-    if (!scope || !currentMemberId) return;
     let cancelled = false;
     Promise.allSettled([
       settlementApi.list(tenantId, undefined, "participant"),
@@ -56,9 +50,9 @@ export function useSettlementTabData(
     ]).then(([batchesResult, pairsResult]) => {
       if (cancelled) return;
       setState((previous) => {
-        const sameScope = previous.scope === scope;
+        const sameScope = previous.scope === tenantId;
         return {
-          scope,
+          scope: tenantId,
           pairs:
             pairsResult.status === "fulfilled"
               ? pairsResult.value
@@ -80,13 +74,13 @@ export function useSettlementTabData(
     return () => {
       cancelled = true;
     };
-  }, [tenantId, currentMemberId, scope, refreshKey]);
+  }, [tenantId, refreshKey]);
 
-  const ready = scope !== null && state.scope === scope;
+  const ready = state.scope === tenantId;
   return {
     pairs: ready ? state.pairs : null,
     batches: ready ? state.batches : null,
-    loading: scope !== null && !ready,
+    loading: !ready,
     failed: ready ? state.failed : false,
     refresh,
   };

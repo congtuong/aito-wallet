@@ -38,6 +38,8 @@ interface Props {
   /** True when the parent has a search/filter active — surfaces a clear CTA. */
   hasActiveFilter?: boolean;
   onClearFilter?: () => void;
+  /** Changes when the visible page/query changes so a new result set fades in. */
+  contentKey?: string;
   /** Open the create panel in place instead of navigating to /members/new. */
   onCreate?: () => void;
   onMemberClick: (memberId: string, memberName: string) => void;
@@ -74,6 +76,7 @@ export function MembersListView({
   emptyVariant = "no-matches",
   hasActiveFilter,
   onClearFilter,
+  contentKey,
   onCreate,
   onMemberClick,
   onEdit,
@@ -91,14 +94,16 @@ export function MembersListView({
 
   if (members.length === 0) {
     return (
-      <MemberEmptyState
-        variant={emptyVariant}
-        tenantId={tenantId}
-        hasActiveFilter={hasActiveFilter}
-        onClearFilter={onClearFilter}
-        onCreate={onCreate}
-        onViewArchived={onViewArchived}
-      />
+      <div key={contentKey} className="animate-page-in">
+        <MemberEmptyState
+          variant={emptyVariant}
+          tenantId={tenantId}
+          hasActiveFilter={hasActiveFilter}
+          onClearFilter={onClearFilter}
+          onCreate={onCreate}
+          onViewArchived={onViewArchived}
+        />
+      </div>
     );
   }
 
@@ -107,7 +112,7 @@ export function MembersListView({
       <CardContent className="p-0">
         {/* Desktop Table View */}
         <div className="hidden md:block max-h-[60vh] overflow-y-auto custom-scrollbar">
-          <div className="overflow-x-auto animate-page-in">
+          <div key={contentKey} className="overflow-x-auto animate-page-in">
             <Table>
               <TableHeader className="bg-muted sticky top-0 z-10">
                 <TableRow className="border-none">
@@ -194,7 +199,10 @@ export function MembersListView({
         </div>
 
         {/* Mobile Card View */}
-        <div className="md:hidden divide-y divide-border max-h-[60vh] overflow-y-auto custom-scrollbar p-3 space-y-3">
+        <div
+          key={contentKey}
+          className="md:hidden divide-y divide-border max-h-[60vh] overflow-y-auto custom-scrollbar p-3 space-y-3"
+        >
           {members.map((member) => (
             <div
               key={member.id}

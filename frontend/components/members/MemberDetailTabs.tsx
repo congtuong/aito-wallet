@@ -75,7 +75,7 @@ export function MemberDetailTabs({
         </TabsTrigger>
       </TabsList>
 
-      <TabsContent value="overview" className="mt-4">
+      <TabsContent value="overview" className="mt-4 animate-page-in">
         <MemberOverviewTab
           tenantId={tenantId}
           member={member}
@@ -86,7 +86,7 @@ export function MemberDetailTabs({
         />
       </TabsContent>
 
-      <TabsContent value="profile" className="mt-4" forceMount>
+      <TabsContent value="profile" className="mt-4 animate-page-in" forceMount>
         <Card
           className="rounded-xl border-border bg-card"
           data-testid="detail-profile"
@@ -148,11 +148,11 @@ export function MemberDetailTabs({
         </Card>
       </TabsContent>
 
-      <TabsContent value="activity" className="mt-4">
+      <TabsContent value="activity" className="mt-4 animate-page-in">
         <MemberActivityTimeline activity={activity} />
       </TabsContent>
 
-      <TabsContent value="events" className="mt-4">
+      <TabsContent value="events" className="mt-4 animate-page-in">
         <Card
           className="rounded-xl border-border bg-card"
           data-testid="detail-events"

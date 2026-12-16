@@ -110,7 +110,11 @@ export function ActivityFeed({ tenantId, eventFilter, pageSize = 20 }: Props) {
 
   if (error) {
     return (
-      <p className="text-sm text-destructive" role="alert">
+      <p
+        key={eventFilter ?? "all"}
+        className="text-sm text-destructive animate-page-in"
+        role="alert"
+      >
         {error}
       </p>
     );
@@ -122,14 +126,17 @@ export function ActivityFeed({ tenantId, eventFilter, pageSize = 20 }: Props) {
 
   if (items.length === 0) {
     return (
-      <p className="text-sm text-muted-foreground">
+      <p
+        key={eventFilter ?? "all"}
+        className="text-sm text-muted-foreground animate-page-in"
+      >
         {t("activity.empty") || "No activity yet."}
       </p>
     );
   }
 
   return (
-    <div className="space-y-3">
+    <div key={eventFilter ?? "all"} className="space-y-3 animate-page-in">
       <ul className="space-y-2" data-testid="activity-feed-list">
         {items.map((entry: ActivityLogResponse) => (
           <ActivityEntry key={entry.id} entry={entry} />

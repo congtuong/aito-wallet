@@ -41,7 +41,7 @@ export function RecurringTabList({
 
   if (items.length === 0) {
     return (
-      <div className="flex flex-col items-center gap-3">
+      <div className="flex flex-col items-center gap-3 animate-page-in">
         <EmptyState
           icon={<CalendarClock className="h-7 w-7" />}
           title={t("recurring.empty.title")}

@@ -68,6 +68,7 @@ export default function GlobalNotificationsPage() {
   return (
     <div ref={containerRef} className="space-y-6">
       <PageHero
+        className="animate-page-in"
         icon={<Bell className="h-5 w-5" />}
         title={t("notifications.title")}
         subtitle={t("notifications.subtitleGlobal")}
@@ -112,15 +113,17 @@ export default function GlobalNotificationsPage() {
               <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
             </div>
           ) : notifications.items.length === 0 ? (
-            <EmptyState
-              title={t("notifications.empty.title")}
-              body={t("notifications.empty.subtitleGlobal")}
-              icon={<Bell className="h-10 w-10" />}
-            />
+            <div key={filter} className="animate-page-in">
+              <EmptyState
+                title={t("notifications.empty.title")}
+                body={t("notifications.empty.subtitleGlobal")}
+                icon={<Bell className="h-10 w-10" />}
+              />
+            </div>
           ) : (
             <>
               <div
-                key={notifications.page}
+                key={`${filter}-${notifications.page}`}
                 className="space-y-3 max-h-[60vh] overflow-y-auto pr-2 custom-scrollbar animate-page-in"
               >
                 {notifications.items.map((notification) => (

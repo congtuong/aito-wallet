@@ -34,15 +34,17 @@ export function MembersBalancesView({ members, onSettlePair }: Props) {
 
   if (members.length === 0) {
     return (
-      <EmptyState
-        title="Chưa có thành viên"
-        icon={<Scale className="h-10 w-10" />}
-      />
+      <div className="animate-page-in">
+        <EmptyState
+          title="Chưa có thành viên"
+          icon={<Scale className="h-10 w-10" />}
+        />
+      </div>
     );
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 animate-page-in">
       <Card className="rounded-xl border border-border bg-card overflow-hidden">
         <CardHeader>
  <CardTitle className="text-sm font-medium text-muted-foreground">

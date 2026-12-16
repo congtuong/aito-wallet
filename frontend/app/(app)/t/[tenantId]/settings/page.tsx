@@ -36,6 +36,10 @@ import { D, E, STAGGER } from "@/lib/motion/tokens";
 export default function SettingsPage() {
   const params = useParams();
   const { t } = useLocale();
+  // Keep the latest translator for async error messages without putting `t`
+  // in the fetch deps: a locale hydration/toggle must not reload the page.
+  const tRef = useRef(t);
+  tRef.current = t;
   const { isLoading: isAuthLoading } = useAuth();
   const tenantId = params.tenantId as string;
 
@@ -62,6 +66,7 @@ export default function SettingsPage() {
   const isCardAnimationReady = !isLoading && !isAuthLoading;
 
   useEffect(() => {
+    let cancelled = false;
     async function loadTenant() {
       try {
         setIsLoading(true);
@@ -69,19 +74,24 @@ export default function SettingsPage() {
           tenantApi.get(tenantId),
           memberApi.listAll(tenantId),
         ]);
+        if (cancelled) return;
         setTenant(tenantData);
         setTenantName(tenantData.name);
         setMembers(membersData);
       } catch (error) {
+        if (cancelled) return;
         console.error("Failed to load tenant:", error);
-        toast.error(t("settings.toast.loadFailed"));
+        toast.error(tRef.current("settings.toast.loadFailed"));
       } finally {
-        setIsLoading(false);
+        if (!cancelled) setIsLoading(false);
       }
     }
 
     loadTenant();
-  }, [tenantId, t]);
+    return () => {
+      cancelled = true;
+    };
+  }, [tenantId]);
 
   // Re-read the member list after the caller changes their own PIN — the
   // member row carries the PIN marker, so the card's summary follows it.

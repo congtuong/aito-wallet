@@ -179,7 +179,7 @@ export function SettleTab({
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 animate-page-in">
       <SettleTabHeader
         t={t}
         title={t("settle.title")}

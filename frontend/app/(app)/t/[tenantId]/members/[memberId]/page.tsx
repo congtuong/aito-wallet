@@ -50,11 +50,13 @@ export default function MemberDetailPage({ params }: Props) {
 
   return (
     <div className="space-y-6 pb-20">
-      <MemberDetailHeader
-        tenantId={tenantId}
-        member={data.member}
-        loading={loading}
-      />
+      <div className="animate-page-in">
+        <MemberDetailHeader
+          tenantId={tenantId}
+          member={data.member}
+          loading={loading}
+        />
+      </div>
       <MemberDetailTabs
         tenantId={tenantId}
         member={data.member}

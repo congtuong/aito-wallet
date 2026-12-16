@@ -25,7 +25,9 @@ export function useEventsByMonth(
   // Bump to force a refetch (e.g. after creating/updating an event).
   refreshKey: number = 0,
 ): UseEventsByMonthResult {
-  const [events, setEvents] = useState<EventListResponse[]>([]);
+  // Fetch the tenant's events once, then slice by visible month and status
+  // locally. Switching month/filter is instant and never re-fires the API.
+  const [allEvents, setAllEvents] = useState<EventListResponse[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<Error | null>(null);
 
@@ -66,35 +68,38 @@ export function useEventsByMonth(
       .list(tenantId, { page: 1, page_size: 200 })
       .then((res) => {
         if (cancelled) return;
-        const allowed =
-          statuses === null || statuses.length === 0
-            ? null
-            : new Set(statuses);
-        const filtered = res.items.filter((ev) => {
-          if (!ev.start_time) return false;
-          if (allowed !== null && !allowed.has(ev.status)) return false;
-          const t = new Date(ev.start_time);
-          return t >= start && t < end;
-        });
-        filtered.sort((a, b) => {
-          const at = a.start_time ? new Date(a.start_time).getTime() : 0;
-          const bt = b.start_time ? new Date(b.start_time).getTime() : 0;
-          return at - bt;
-        });
-        setEvents(filtered);
+        setAllEvents(res.items);
+        setError(null);
         setIsLoading(false);
       })
       .catch((err: unknown) => {
         if (cancelled) return;
         setError(err instanceof Error ? err : new Error(String(err)));
-        setEvents([]);
+        setAllEvents([]);
         setIsLoading(false);
       });
 
     return () => {
       cancelled = true;
     };
-  }, [tenantId, year, month, start, end, statusKey, statuses, refreshKey]);
+  }, [tenantId, refreshKey]);
+
+  const events = useMemo(() => {
+    const allowed =
+      statusKey === "ALL" ? null : new Set(statusKey.split(","));
+    const filtered = allEvents.filter((ev) => {
+      if (!ev.start_time) return false;
+      if (allowed !== null && !allowed.has(ev.status)) return false;
+      const t = new Date(ev.start_time);
+      return t >= start && t < end;
+    });
+    filtered.sort((a, b) => {
+      const at = a.start_time ? new Date(a.start_time).getTime() : 0;
+      const bt = b.start_time ? new Date(b.start_time).getTime() : 0;
+      return at - bt;
+    });
+    return filtered;
+  }, [allEvents, start, end, statusKey]);
 
   return { events, isLoading, error };
 }

@@ -125,6 +125,24 @@ def test_settlement_caption_includes_debt_count():
     assert "2 khoản nợ" in caption
 
 
+def test_telegram_agent_tools_do_not_expose_a_second_qr_sender(monkeypatch):
+    """QR delivery belongs to the transport; the model has no duplicate sender."""
+    from courtpay_agents.config import settings
+    from courtpay_agents.telegram_bot.agent_tools import build_telegram_tools
+
+    monkeypatch.setattr(settings, "TELEGRAM_BOT_TOKEN", "test-token")
+
+    tools = build_telegram_tools("42")
+    exposed = {
+        getattr(fn, "__name__", "")
+        for toolkit in tools
+        for fn in getattr(toolkit, "tools", [])
+    }
+
+    assert "send_message" in exposed
+    assert "send_bank_qr" not in exposed
+
+
 @pytest.mark.asyncio
 async def test_send_qr_photos_posts_one_photo_per_item():
     """The agent path delivers one PNG photo per QR item to the chat."""

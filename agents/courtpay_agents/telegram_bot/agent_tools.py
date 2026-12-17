@@ -2,16 +2,16 @@
 
 The generic agent factory stays transport-agnostic: it builds the model,
 the MCP tools and the hooks, and knows nothing about Telegram. The
-Telegram tools — letting the model post back into the chat the request
-came from — are assembled here and passed in.
+Telegram chat toolkit — letting the model post back into the chat the
+request came from — is assembled here and passed in.
 
-Both toolkits here send through the running bot application, so the agent
-uses the same token, HTTP client and retry behaviour as every other message.
+QR photos are delivered by the Telegram transport itself from the MCP
+settlement/transfer tool results, so the model must not get a second QR
+sender that can duplicate the photo and caption.
 """
 
 from courtpay_agents.config import settings
 from courtpay_agents.tools.telegram_chat import TelegramChatTools
-from courtpay_agents.tools.telegram_qr import TelegramQRTools
 
 
 def build_telegram_tools(telegram_chat_id: str | None) -> list:
@@ -23,7 +23,4 @@ def build_telegram_tools(telegram_chat_id: str | None) -> list:
     if not telegram_chat_id or not settings.TELEGRAM_BOT_TOKEN:
         return []
 
-    return [
-        TelegramChatTools(chat_id=telegram_chat_id),
-        TelegramQRTools(chat_id=telegram_chat_id),
-    ]
+    return [TelegramChatTools(chat_id=telegram_chat_id)]

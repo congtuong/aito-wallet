@@ -1,7 +1,7 @@
 ---
 name: module-debt
 description: 'Khám phá nợ, settle batch, QR đơn, xác nhận, partial, payment review. Use khi user nói nợ, trả, QR, tất toán, xác nhận, duyệt, chuyển khoản.'
-allowed-tools: [get_my_debts_by_creditor, get_pairwise_debts, get_open_transfers_by_status, list_transfers, list_settlements, get_balance, settle_all_debts, confirm_settlement, cancel_settlement, generate_bank_transfer_qr, request_payment_review, approve_payment_review, reject_payment_review, bulk_create_net_settlements]
+allowed-tools: [get_my_debts_by_creditor, get_pairwise_debts, get_open_transfers_by_status, list_transfers, list_settlements, get_balance, settle_all_debts, confirm_settlement, cancel_settlement, generate_bank_transfer_qr, request_payment_review, approve_payment_review, reject_payment_review, bulk_create_net_settlements, create_transfer, update_transfer, delete_transfer]
 ---
 
 # Module Debt
@@ -14,7 +14,7 @@ allowed-tools: [get_my_debts_by_creditor, get_pairwise_debts, get_open_transfers
 
 ## QUY TẮC TOOL GHI (BẮT BUỘC)
 - Tool ĐỌC: `get_my_debts_by_creditor`, `get_pairwise_debts`, `get_open_transfers_by_status`, `list_transfers`, `list_settlements`, `get_balance`, `generate_bank_transfer_qr` → gọi ngay khi cần.
-- Tool GHI: `settle_all_debts`, `bulk_create_net_settlements`, `confirm_settlement`, `cancel_settlement`, `request_payment_review`, `approve_payment_review`, `reject_payment_review`.
+- Tool GHI: `settle_all_debts`, `bulk_create_net_settlements`, `confirm_settlement`, `cancel_settlement`, `request_payment_review`, `approve_payment_review`, `reject_payment_review`, `create_transfer`, `update_transfer`, `delete_transfer`.
 - Trước khi gọi bất kỳ tool GHI nào: phải có đủ tham số bắt buộc và giá trị xác định; thiếu/mơ hồ → hỏi đúng 1 câu ngắn, KHÔNG gọi tool ghi, KHÔNG tự đoán/điền/bịa.
 - Đủ thông tin → KHÔNG gọi tool ghi ngay. Trả lời bằng text trình bày **Bản xem xác nhận** gồm 3 phần: (1) hành động sẽ thực hiện, (2) thông tin record sẽ ghi, (3) câu hỏi xác nhận rõ ràng "Bạn xác nhận ... không?".
 - Bản xem xác nhận BẮT BUỘC rõ record: người nhận/chủ nợ; số tiền từng người và tổng; khoản nào (transfer/payment: người trả, người nhận, số tiền, trạng thái; batch: gồm những ai, số khoản, số tiền); hành động cụ thể (tạo QR, settle, tạo batch, xác nhận batch, hủy batch, ghi nhận đã chuyển, duyệt/từ chối). KHÔNG chỉ hỏi "Bạn xác nhận ... không?" chung chung; KHÔNG in UUID/raw payload.
@@ -36,6 +36,10 @@ allowed-tools: [get_my_debts_by_creditor, get_pairwise_debts, get_open_transfers
 - "từ chối" / "chưa nhận" → TEXT trình bày dự định từ chối payment nào + xin xác nhận; user xác nhận → `reject_payment_review(payment_id=last_transfer_id)`.
 - "transfer pending" / "transfer nào partially_paid" → `list_transfers(status=...)`.
 - "tổng nợ" / "còn nợ bao nhiêu" → `get_pairwise_debts()` và trả `total_amount` (nợ ròng pairwise, đã đối trừ hai chiều trong từng cặp). Nếu hỏi "bao nhiêu transfer chưa xác nhận/đã trả một phần" → `get_open_transfers_by_status()` (tổng theo từng transfer, KHÁC số pairwise net — nói rõ đang trả lời câu nào).
+- "tạo khoản nợ / ghi nợ giữa hai người" (đủ người nợ, người nhận, số tiền, mô tả nếu có) → TEXT trình bày dự định `create_transfer` (người nợ, người nhận, số tiền, mô tả) + xin xác nhận; user xác nhận → `create_transfer(...)`. Thiếu người nhận/số tiền → hỏi đúng 1 câu.
+- "duyệt / từ chối khoản nợ chờ" → xác định transfer (`list_transfers(status="pending")` nếu chưa có id) → TEXT trình bày dự định cập nhật transfer nào (người nợ, người nhận, số tiền, trạng thái mới) + xin xác nhận; user xác nhận → `update_transfer(...)`.
+- "sửa / xóa transfer" → xác định transfer (`list_transfers` nếu chưa có id) → TEXT trình bày dự định sửa/xóa (transfer nào, thay đổi cụ thể) + xin xác nhận; user xác nhận → `update_transfer(...)` / `delete_transfer(...)`.
+- Bản xem xác nhận cho `create_transfer` / `update_transfer` / `delete_transfer`: người trả, người nhận, số tiền, mô tả, trạng thái hiện tại → mới; câu "Bạn xác nhận ... không?".
 
 ## Danh sách nợ (BẮT BUỘC)
 - Hỏi "ai nợ ai" / "ai nợ tôi" / "còn ai nợ": hiển thị đủ các cặp có trong kết quả tool, không cắt bớt người nợ.

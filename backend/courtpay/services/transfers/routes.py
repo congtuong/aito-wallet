@@ -9,6 +9,7 @@ from courtpay.database import get_db
 from courtpay.models.tenant_member import TenantMember
 from courtpay.schemas.transfer import (
     DebtSummary,
+    TransferCreate,
     TransferResponse,
     TransferUpdate,
 )
@@ -64,20 +65,29 @@ async def list_transfers(
     status: str | None = None,
     exclude_status: str | None = None,
     search: str | None = None,
+    from_member_id: uuid.UUID | None = None,
+    to_member_id: uuid.UUID | None = None,
+    cash_out_id: uuid.UUID | None = None,
 ):
     """List transfers for a tenant, filtered for non-admins."""
     service = TransferService(db)
 
     # If member is admin/owner, show all. If guest/member, show only their own.
     excluded = split_statuses(exclude_status)
+    filters = {
+        "status": status,
+        "exclude_status": excluded,
+        "search": search,
+        "from_member_id": from_member_id,
+        "to_member_id": to_member_id,
+        "cash_out_id": cash_out_id,
+    }
     if is_staff(current_member.role):
         items, total = await service.list(
             tenant_id,
             page=params.page,
             page_size=params.page_size,
-            status=status,
-            exclude_status=excluded,
-            search=search,
+            **filters,
         )
     else:
         # Filter by member_id (either sender or receiver)
@@ -86,9 +96,7 @@ async def list_transfers(
             current_member.id,
             page=params.page,
             page_size=params.page_size,
-            status=status,
-            exclude_status=excluded,
-            search=search,
+            **filters,
         )
 
     return PaginatedResponse.create(
@@ -97,6 +105,45 @@ async def list_transfers(
         page=params.page,
         page_size=params.page_size,
     )
+
+
+@router.post(
+    "/{tenant_id}", response_model=TransferResponse, status_code=status.HTTP_201_CREATED
+)
+async def create_transfer(
+    tenant_id: uuid.UUID,
+    data: TransferCreate,
+    current_member: Annotated[TenantMember, Depends(get_tenant_member)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
+):
+    """Create a pending member-to-member transfer.
+
+    The sender or an admin/owner may record a transfer. The backend owns the
+    balance recalculation, activity log and notifications.
+    """
+    if data.from_member_id != current_member.id and not is_staff(current_member.role):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access denied: only the sender or admins/owners can create a transfer",
+        )
+
+    from courtpay.services.cache.service import RedisCacheService
+
+    service = TransferService(db, cache=RedisCacheService())
+    try:
+        transfer = await service.create(
+            tenant_id=tenant_id,
+            cash_out_id=None,
+            from_id=data.from_member_id,
+            to_id=data.to_member_id,
+            amount=data.amount,
+            description=data.description,
+            created_by=current_member.id,
+            status="pending",
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+    return TransferResponse.model_validate(transfer)
 
 
 @router.patch("/{tenant_id}/{transfer_id}", response_model=TransferResponse)

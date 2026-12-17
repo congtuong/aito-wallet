@@ -6,71 +6,16 @@ implementation lives in ``courtpay_mcp.tools.expense_tools``.
 
 import re
 
-from courtpay_mcp.money import line_subtotal, parse_quantity
-from courtpay_mcp.server import current_db
-from courtpay_mcp.tools._registration import mcp_tool
 from courtpay_mcp.tenant_context import get_member_id, get_tenant_id
 from courtpay_mcp.tools import expense_tools
 from courtpay_mcp.tools._expense_validation import _normalize_marker_text
-from courtpay_mcp.tools.domain_errors import failure_envelope
+from courtpay_mcp.tools._registration import mcp_tool
 
 _TAX_ROW_PATTERN = re.compile(r"\b(vat|gtgt|tax|mwst|ust|iva)\b")
 
 
-def _line_item_net_total(line_items: list[dict]) -> int:
-    total = 0
-    for item in line_items:
-        quantity = parse_quantity(item.get("quantity", 1) or 1)
-        total += line_subtotal(quantity, int(item["unit_price"])) - int(
-            item.get("discount_amount", 0) or 0
-        )
-    return total
-
-
-def _apply_invoice_discount(line_items: list[dict], discount_amount: int) -> list[dict]:
-    """Spread a bill-wide discount over the lines that it reduces.
-
-    The ledger keeps the discount per line, so the splits and the total stay
-    consistent: the sum of the line amounts is exactly what was paid, and each
-    line still records how much was taken off it.
-    """
-    nets = [
-        line_subtotal(parse_quantity(item.get("quantity", 1) or 1), int(item["unit_price"]))
-        - int(item.get("discount_amount", 0) or 0)
-        for item in line_items
-    ]
-    net_total = sum(nets)
-    if discount_amount <= 0:
-        return line_items
-    if discount_amount >= net_total:
-        raise ValueError(
-            f"discount_amount {discount_amount:,} VND must be smaller than the "
-            f"line total {net_total:,} VND."
-        )
-
-    shares = [discount_amount * net // net_total for net in nets]
-    remainder = discount_amount - sum(shares)
-    if remainder:
-        shares[nets.index(max(nets))] += remainder
-
-    discounted: list[dict] = []
-    for item, share in zip(line_items, shares, strict=True):
-        updated = dict(item)
-        updated["discount_amount"] = int(item.get("discount_amount", 0) or 0) + share
-        discounted.append(updated)
-    return discounted
-
-
-def _assert_line_items_are_recordable(
-    line_items: list[dict], total_amount: int, discount_amount: int
-) -> None:
-    """Check the itemised rows against the amount the user confirmed.
-
-    The expense stores the paid total and every discount, and never VAT: a tax
-    row is refused because the printed prices already contain it, and the rows
-    (after the discounts) must reproduce the paid total exactly - a leftover
-    difference means something is unexplained, which the user has to settle.
-    """
+def _assert_no_tax_rows(line_items: list[dict]) -> None:
+    """Refuse a printed VAT/tax row: prices already include it."""
     for item in line_items:
         description = _normalize_marker_text(str(item.get("description") or ""))
         if _TAX_ROW_PATTERN.search(description):
@@ -80,18 +25,8 @@ def _assert_line_items_are_recordable(
                 "row and keep total_amount as the amount paid."
             )
 
-    net_total = _line_item_net_total(line_items)
-    if net_total != int(total_amount):
-        raise ValueError(
-            f"line_items minus discount_amount add up to {net_total:,} VND but "
-            f"total_amount is {int(total_amount):,} VND. Fix the rows/total_amount; "
-            "do not add a VAT row or invent a balancing row - ask the user which "
-            "amount is right."
-        )
-
 
 @mcp_tool
-@failure_envelope
 async def create_expense(
     created_by_name: str,
     paid_by_name: str,
@@ -123,23 +58,27 @@ async def create_expense(
             - 'percentage': Each participant is assigned a percentage (must sum to 100). Requires custom_splits.
         participant_names: List of member names/IDs involved in the expense.
         custom_splits: Required when split_type is 'custom' or 'percentage'.
-            For 'custom': {"Member A": 150000, "Member B": 50000} — amounts must sum to total_amount.
+            For 'custom': {"Member A": 150000, "Member B": 50000} — amounts must
+            sum to total_amount; when discount_amount > 0, amounts are gross and
+            sum to total_amount + discount_amount (the backend apportions the
+            bill discount).
             For 'percentage': {"Member A": 75, "Member B": 25} — values must sum to 100.
         notes: Optional extra details about the expense.
-        discount_amount: Discount printed on the receipt in VND (default 0).
-            Without line_items it is stored on the CashOut row: total_amount
-            stays the amount paid and the splits are allocated on it. With
-            line_items it is spread over the lines instead, so each line
-            records its own share and the splits still add up to the paid total.
+        discount_amount: Discount printed on the receipt or explicitly
+            confirmed by the user in VND (default 0). Never invent a discount
+            to reconcile a total mismatch. It is stored as a bill-wide
+            discount on the CashOut row; the backend apportions it across
+            member shares. Each line keeps its own printed line discount_amount
+            unchanged.
         line_items: Optional itemised breakdown read from the source (receipt,
             invoice). Each item: description, unit_price, optional quantity /
             discount_amount. Copy the printed rows; do not invent rows to force
             the sum. Never add a VAT/tax row: prices include it and total_amount
             carries it (a tax row is refused). A discount printed for one item
             goes in that line's discount_amount; a discount for the whole bill
-            goes in the discount_amount argument and is spread over the lines
-            (each line records its share). total_amount is the amount actually
-            paid, and the rows after discount must add up to it exactly.
+            goes in the discount_amount argument. The backend validates that
+            the gross lines minus line discounts minus bill discount equal
+            total_amount exactly; the backend computes every member share.
 
     Returns:
         Structured dict: {success, message, data: {cash_out_id, title, category, total_amount,
@@ -151,56 +90,22 @@ async def create_expense(
             items do not sum to total_amount.
     """
     if line_items:
-        discounted_items = _apply_invoice_discount(line_items, int(discount_amount or 0))
-        _assert_line_items_are_recordable(
-            discounted_items, total_amount, int(discount_amount or 0)
-        )
         return await create_multi_line_expense(
             created_by_name,
             paid_by_name,
-            discounted_items,
+            line_items,
             split_type,
             participant_names,
             category,
             title,
             custom_splits,
             notes,
+            discount_amount=discount_amount,
+            total_amount=total_amount,
         )
 
-    tenant_id = get_tenant_id()
-    member_id = get_member_id()
-    async with current_db() as db:
-        return await expense_tools.create_expense(
-            db,
-            tenant_id,
-            created_by_name,
-            paid_by_name,
-            title,
-            category,
-            total_amount,
-            split_type,
-            participant_names,
-            custom_splits,
-            notes,
-            requester_member_id=member_id,
-            discount_amount=int(discount_amount or 0),
-        )
-
-
-@mcp_tool
-async def create_cash_out(
-    created_by_name: str,
-    paid_by_name: str,
-    title: str,
-    category: str,
-    total_amount: int,
-    split_type: str,
-    participant_names: list[str],
-    custom_splits: dict[str, int] | None = None,
-    notes: str | None = None,
-) -> dict:
-    """Alias for create_expense using cash-out terminology."""
-    return await create_expense(
+    return await expense_tools.create_expense(
+        get_tenant_id(),
         created_by_name,
         paid_by_name,
         title,
@@ -210,11 +115,13 @@ async def create_cash_out(
         participant_names,
         custom_splits,
         notes,
+        requester_member_id=get_member_id(),
+        discount_amount=discount_amount,
     )
 
 
+
 @mcp_tool
-@failure_envelope
 async def create_multi_line_expense(
     created_by_name: str,
     paid_by_name: str,
@@ -225,6 +132,8 @@ async def create_multi_line_expense(
     title: str | None = None,
     custom_splits: dict[str, int] | None = None,
     notes: str | None = None,
+    discount_amount: int = 0,
+    total_amount: int | None = None,
 ) -> dict:
     """Create a complex expense with multiple different line items (invoice-style).
 
@@ -254,6 +163,14 @@ async def create_multi_line_expense(
         title: Optional title. Defaults to the first line item's description.
         custom_splits: Default split details for lines without explicit custom_splits.
         notes: Optional additional context.
+        discount_amount: Bill-wide discount printed on the receipt or
+            explicitly confirmed by the user (default 0). Never invent a
+            discount to reconcile a total mismatch. Stored on the CashOut and
+            apportioned by the backend across member shares; each line's own
+            discount_amount is kept as printed.
+        total_amount: Confirmed amount actually paid (optional). When given,
+            the backend rejects the draft unless gross lines minus line
+            discounts minus bill discount equal this amount exactly.
 
     Returns:
         Structured dict: {success, message, data: {cash_out_id, title, category, total_amount,
@@ -269,49 +186,23 @@ async def create_multi_line_expense(
             {"description": "Shuttlecocks", "unit_price": 50000, "quantity": 2, "participant_names": ["Alice", "Bob"]}
         ]
     """
-    tenant_id = get_tenant_id()
-    member_id = get_member_id()
-    async with current_db() as db:
-        return await expense_tools.create_multi_line_expense(
-            db,
-            tenant_id,
-            created_by_name,
-            paid_by_name,
-            line_items,
-            split_type,
-            participant_names,
-            category,
-            custom_splits,
-            notes,
-            title,
-            requester_member_id=member_id,
-        )
-
-
-@mcp_tool
-async def create_multi_line_cash_out(
-    created_by_name: str,
-    paid_by_name: str,
-    line_items: list[dict],
-    split_type: str,
-    participant_names: list[str],
-    category: str = "other",
-    title: str | None = None,
-    custom_splits: dict[str, int] | None = None,
-    notes: str | None = None,
-) -> dict:
-    """Alias for create_multi_line_expense using cash-out terminology."""
-    return await create_multi_line_expense(
+    _assert_no_tax_rows(line_items)
+    return await expense_tools.create_multi_line_expense(
+        get_tenant_id(),
         created_by_name,
         paid_by_name,
         line_items,
         split_type,
         participant_names,
         category,
-        title,
         custom_splits,
         notes,
+        title,
+        discount_amount=discount_amount,
+        total_amount=total_amount,
+        requester_member_id=get_member_id(),
     )
+
 
 
 @mcp_tool
@@ -326,6 +217,7 @@ async def validate_cash_out(
     line_items: list[dict] | None = None,
     custom_splits: dict[str, int] | None = None,
     notes: str | None = None,
+    discount_amount: int = 0,
 ) -> dict:
     """Dry-run validation of an expense before creation. ALWAYS call this for complex expenses.
 
@@ -345,6 +237,11 @@ async def validate_cash_out(
         line_items: List of line item dicts for multi-line expenses (same format as create_multi_line_expense).
         custom_splits: Required for 'custom'/'percentage' splits. See create_expense for format.
         notes: Optional notes.
+        discount_amount: Bill-wide discount printed on the receipt or
+            explicitly confirmed by the user (default 0). Never invent a
+            discount to reconcile a total mismatch. Forwarded to the backend
+            together with total_amount and raw line items; the backend
+            computes the shares.
 
     Returns:
         Dict with keys:
@@ -352,9 +249,8 @@ async def validate_cash_out(
         - 'errors': list[str] — validation errors (empty if ok).
         - 'missing_members': list[str] — names not found in the group.
         - 'computed_total': int — the calculated total from line items or total_amount.
-        - 'warnings': list[str] — total_amount the line items did not confirm, an
-          adopted final payable, or a withheld-shares mismatch; ask the user before
-          creating and resolve the mismatch before asking to confirm when shares are withheld.
+        - 'warnings': list[str] — currently always empty; mismatch errors come
+          from the backend.
         - 'shares': list[{name, amount}] — final amount each participant pays,
           computed by the same split/discount/rounding helpers as the write path;
           empty when validation fails or line_items total does not match computed_total.
@@ -367,29 +263,30 @@ async def validate_cash_out(
         - If ok=true and no missing_members and shares is non-empty → show the preview using
           'shares' / 'line_item_shares' (never recompute splits in prose), ask for confirmation,
           then call create_expense or create_multi_line_expense after the user confirms.
-        - If line_items total does not match computed_total (shares withheld): do not ask for
-          confirmation with mismatched numbers. Re-validate corrected line items that add up to
-          the payable total, or validate the net-only draft (total_amount + participants,
-          without line_items), then preview the resulting shares and total.
+        - If the backend reports a total mismatch (shares withheld): do not ask for
+          confirmation with mismatched numbers and do not invent a discount_amount
+          to bridge the gap. Ask the user which figure is wrong (line item, printed/
+          confirmed discount, or total), fix the draft, and revalidate the exact draft
+          that will be written (including line_items for an itemized receipt), then
+          preview the resulting shares and total.
         - If missing_members is non-empty → use add_member first, then re-validate.
         - If errors is non-empty → show errors to user and ask for corrections.
     """
-    tenant_id = get_tenant_id()
-    async with current_db() as db:
-        return await expense_tools.validate_cash_out(
-            db,
-            tenant_id,
-            created_by_name=created_by_name,
-            paid_by_name=paid_by_name,
-            category=category,
-            split_type=split_type,
-            participant_names=participant_names,
-            title=title,
-            total_amount=total_amount,
-            line_items=line_items,
-            custom_splits=custom_splits,
-            notes=notes,
-        )
+    return await expense_tools.validate_cash_out(
+        get_tenant_id(),
+        created_by_name=created_by_name,
+        paid_by_name=paid_by_name,
+        category=category,
+        split_type=split_type,
+        participant_names=participant_names,
+        title=title,
+        total_amount=total_amount,
+        line_items=line_items,
+        custom_splits=custom_splits,
+        notes=notes,
+        discount_amount=discount_amount,
+        requester_member_id=get_member_id(),
+    )
 
 
 @mcp_tool
@@ -412,15 +309,12 @@ async def list_expenses(
         ``created_at`` (ISO), so "the latest expense" is the first row, not a
         guess from the titles.
     """
-    tenant_id = get_tenant_id()
-    async with current_db() as db:
-        return await expense_tools.list_expenses(
-            db, tenant_id, status, category, title_search, paid_by_name
-        )
+    return await expense_tools.list_expenses(
+        get_tenant_id(), status, category, title_search, paid_by_name
+    )
 
 
 @mcp_tool
-@failure_envelope
 async def close_expense(cash_out_id: str) -> dict:
     """Finalize a PENDING expense — creates settlement transfers and updates balances.
 
@@ -448,16 +342,12 @@ async def close_expense(cash_out_id: str) -> dict:
         ValueError: If expense not found, access denied, or the approval threshold
             is not met (non-admin).
     """
-    tenant_id = get_tenant_id()
-    member_id = get_member_id()
-    async with current_db() as db:
-        return await expense_tools.close_expense(
-            db, cash_out_id, tenant_id, requester_member_id=member_id
-        )
+    return await expense_tools.close_expense(
+        get_tenant_id(), cash_out_id, requester_member_id=get_member_id()
+    )
 
 
 @mcp_tool
-@failure_envelope
 async def approve_expense(cash_out_id: str) -> dict:
     """Approve a PENDING shared expense as one of its participants.
 
@@ -470,16 +360,12 @@ async def approve_expense(cash_out_id: str) -> dict:
     Returns:
         Structured dict with the status and the approval tally.
     """
-    tenant_id = get_tenant_id()
-    member_id = get_member_id()
-    async with current_db() as db:
-        return await expense_tools.cast_expense_vote(
-            db, tenant_id, cash_out_id, member_id, "approve"
-        )
+    return await expense_tools.cast_expense_vote(
+        get_tenant_id(), cash_out_id, get_member_id(), "approve"
+    )
 
 
 @mcp_tool
-@failure_envelope
 async def reject_expense(cash_out_id: str) -> dict:
     """Reject a PENDING shared expense as one of its participants.
 
@@ -492,16 +378,12 @@ async def reject_expense(cash_out_id: str) -> dict:
     Returns:
         Structured dict with the status and the approval tally.
     """
-    tenant_id = get_tenant_id()
-    member_id = get_member_id()
-    async with current_db() as db:
-        return await expense_tools.cast_expense_vote(
-            db, tenant_id, cash_out_id, member_id, "reject"
-        )
+    return await expense_tools.cast_expense_vote(
+        get_tenant_id(), cash_out_id, get_member_id(), "reject"
+    )
 
 
 @mcp_tool
-@failure_envelope
 async def update_expense_payer(cash_out_id: str, new_paid_by_name: str) -> dict:
     """Change the member who paid for a pending expense.
 
@@ -515,12 +397,9 @@ async def update_expense_payer(cash_out_id: str, new_paid_by_name: str) -> dict:
     Raises:
         ValueError: If new payer not found or the expense is not pending.
     """
-    tenant_id = get_tenant_id()
-    member_id = get_member_id()
-    async with current_db() as db:
-        return await expense_tools.update_expense_payer(
-            db, tenant_id, cash_out_id, new_paid_by_name, requester_member_id=member_id
-        )
+    return await expense_tools.update_expense_payer(
+        get_tenant_id(), cash_out_id, new_paid_by_name, requester_member_id=get_member_id()
+    )
 
 
 @mcp_tool
@@ -545,13 +424,10 @@ async def get_expense_detail(cash_out_id: str) -> dict:
     Raises:
         ValueError: If expense not found or access denied.
     """
-    tenant_id = get_tenant_id()
-    async with current_db() as db:
-        return await expense_tools.get_expense_detail(db, tenant_id, cash_out_id)
+    return await expense_tools.get_expense_detail(get_tenant_id(), cash_out_id)
 
 
 @mcp_tool
-@failure_envelope
 async def update_expense(
     cash_out_id: str,
     title: str | None = None,
@@ -576,22 +452,12 @@ async def update_expense(
     Raises:
         ValueError: If expense not found or not pending.
     """
-    tenant_id = get_tenant_id()
-    member_id = get_member_id()
-    async with current_db() as db:
-        return await expense_tools.update_expense(
-            db,
-            tenant_id,
-            cash_out_id,
-            title,
-            category,
-            notes,
-            requester_member_id=member_id,
-        )
+    return await expense_tools.update_expense(
+        get_tenant_id(), cash_out_id, title, category, notes, requester_member_id=get_member_id()
+    )
 
 
 @mcp_tool
-@failure_envelope
 async def cancel_expense(cash_out_id: str) -> dict:
     """Cancel a CLOSED expense and reverse all its settlement transfers.
 
@@ -612,12 +478,9 @@ async def cancel_expense(cash_out_id: str) -> dict:
     Raises:
         ValueError: If expense not found, not 'closed', or has completed transfers.
     """
-    tenant_id = get_tenant_id()
-    member_id = get_member_id()
-    async with current_db() as db:
-        return await expense_tools.cancel_expense(
-            db, tenant_id, cash_out_id, requester_member_id=member_id
-        )
+    return await expense_tools.cancel_expense(
+        get_tenant_id(), cash_out_id, requester_member_id=get_member_id()
+    )
 
 
 @mcp_tool
@@ -639,16 +502,12 @@ async def reopen_expense(cash_out_id: str) -> dict:
     Returns:
         Structured dict: {success, message, data: {cash_out_id, status}}.
     """
-    tenant_id = get_tenant_id()
-    member_id = get_member_id()
-    async with current_db() as db:
-        return await expense_tools.reopen_expense(
-            db, tenant_id, cash_out_id, requester_member_id=member_id
-        )
+    return await expense_tools.reopen_expense(
+        get_tenant_id(), cash_out_id, requester_member_id=get_member_id()
+    )
 
 
 @mcp_tool
-@failure_envelope
 async def delete_expense(cash_out_id: str) -> dict:
     """Delete a PENDING expense permanently. For closed expenses, use cancel_expense instead.
 
@@ -664,9 +523,6 @@ async def delete_expense(cash_out_id: str) -> dict:
     Raises:
         ValueError: If expense not found or not pending.
     """
-    tenant_id = get_tenant_id()
-    member_id = get_member_id()
-    async with current_db() as db:
-        return await expense_tools.delete_expense(
-            db, tenant_id, cash_out_id, requester_member_id=member_id
-        )
+    return await expense_tools.delete_expense(
+        get_tenant_id(), cash_out_id, requester_member_id=get_member_id()
+    )

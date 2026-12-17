@@ -4,10 +4,9 @@ The MCP server owns the tool signature and docstring; the
 implementation lives in ``courtpay_mcp.tools.recurring_tools``.
 """
 
-from courtpay_mcp.server import current_db
-from courtpay_mcp.tools._registration import mcp_tool
 from courtpay_mcp.tenant_context import get_member_id, get_tenant_id
 from courtpay_mcp.tools import recurring_tools
+from courtpay_mcp.tools._registration import mcp_tool
 
 
 @mcp_tool
@@ -26,11 +25,9 @@ async def list_recurring(
     Returns:
         Structured response with recurring template list.
     """
-    tenant_id = get_tenant_id()
-    async with current_db() as db:
-        return await recurring_tools.list_recurring(
-            db, tenant_id, is_active, category, title_search
-        )
+    return await recurring_tools.list_recurring(
+        get_tenant_id(), is_active, category, title_search
+    )
 
 
 @mcp_tool
@@ -77,24 +74,20 @@ async def create_recurring(
     Raises:
         ValueError: If creator or payer not found.
     """
-    tenant_id = get_tenant_id()
-    member_id = get_member_id()
-    async with current_db() as db:
-        return await recurring_tools.create_recurring(
-            db,
-            tenant_id,
-            created_by_name,
-            paid_by_name,
-            title,
-            category,
-            total_amount,
-            cron_pattern,
-            line_items,
-            split_type,
-            participant_names,
-            discount_amount,
-            requester_member_id=member_id,
-        )
+    return await recurring_tools.create_recurring(
+        get_tenant_id(),
+        created_by_name,
+        paid_by_name,
+        title,
+        category,
+        total_amount,
+        cron_pattern,
+        line_items,
+        split_type,
+        participant_names,
+        discount_amount,
+        requester_member_id=get_member_id(),
+    )
 
 
 @mcp_tool
@@ -121,19 +114,15 @@ async def update_recurring(
     Raises:
         ValueError: If recurring template not found.
     """
-    tenant_id = get_tenant_id()
-    member_id = get_member_id()
-    async with current_db() as db:
-        return await recurring_tools.update_recurring(
-            db,
-            tenant_id,
-            recurring_id,
-            title,
-            category,
-            total_amount,
-            cron_pattern,
-            requester_member_id=member_id,
-        )
+    return await recurring_tools.update_recurring(
+        get_tenant_id(),
+        recurring_id,
+        title,
+        category,
+        total_amount,
+        cron_pattern,
+        requester_member_id=get_member_id(),
+    )
 
 
 @mcp_tool
@@ -146,12 +135,9 @@ async def toggle_recurring(recurring_id: str) -> dict:
     Returns:
         Structured dict: {success, message, data: {id, title, is_active}}.
     """
-    tenant_id = get_tenant_id()
-    member_id = get_member_id()
-    async with current_db() as db:
-        return await recurring_tools.toggle_recurring(
-            db, tenant_id, recurring_id, requester_member_id=member_id
-        )
+    return await recurring_tools.toggle_recurring(
+        get_tenant_id(), recurring_id, requester_member_id=get_member_id()
+    )
 
 
 @mcp_tool
@@ -167,12 +153,9 @@ async def delete_recurring(recurring_id: str) -> dict:
     Raises:
         ValueError: If recurring template not found.
     """
-    tenant_id = get_tenant_id()
-    member_id = get_member_id()
-    async with current_db() as db:
-        return await recurring_tools.delete_recurring(
-            db, tenant_id, recurring_id, requester_member_id=member_id
-        )
+    return await recurring_tools.delete_recurring(
+        get_tenant_id(), recurring_id, requester_member_id=get_member_id()
+    )
 
 
 @mcp_tool
@@ -193,9 +176,6 @@ async def execute_recurring(recurring_id: str) -> dict:
     Raises:
         ValueError: If template not found, paused, or payer no longer exists.
     """
-    tenant_id = get_tenant_id()
-    member_id = get_member_id()
-    async with current_db() as db:
-        return await recurring_tools.execute_recurring(
-            db, tenant_id, recurring_id, requester_member_id=member_id
-        )
+    return await recurring_tools.execute_recurring(
+        get_tenant_id(), recurring_id, requester_member_id=get_member_id()
+    )

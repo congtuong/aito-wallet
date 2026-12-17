@@ -4,6 +4,15 @@ from datetime import datetime
 from pydantic import BaseModel
 
 
+class TransferCreate(BaseModel):
+    """Create a pending member-to-member transfer."""
+
+    from_member_id: uuid.UUID
+    to_member_id: uuid.UUID
+    amount: int
+    description: str | None = None
+
+
 class TransferUpdate(BaseModel):
     """Partial update of a manual transfer.
 
@@ -58,6 +67,14 @@ class DebtSummary(BaseModel):
     pending_count: int
     progressing_count: int
     partially_paid_count: int = 0
+    # Explicit per-status counts/amounts so callers that need a status
+    # breakdown do not have to page the transfer list.
+    pending_transfer_count: int = 0
+    pending_transfer_amount: int = 0
+    progressing_transfer_count: int = 0
+    progressing_transfer_amount: int = 0
+    partially_paid_transfer_count: int = 0
+    partially_paid_transfer_amount: int = 0
     my_pending_amount: int = 0
     my_remaining_amount: int = 0
     my_credit: int = 0

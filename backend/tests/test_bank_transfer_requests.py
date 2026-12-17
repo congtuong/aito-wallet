@@ -115,6 +115,9 @@ async def test_create_bank_qr_returns_qr_payload(async_client, db_session, monke
     assert data["bank_bin"] == "970422"
     assert data["bank_account_number"] == "0123456789"
     assert data["bank_account_name"] == "RECEIVER"
+    assert data["bank_name"] == "MBBank"
+    assert data["from_member_name"] == "Sender"
+    assert data["to_member_name"] == "Receiver"
     # The launcher addresses the beneficiary by bank code, not BIN.
     assert data["bank_code"] == "mb"
     assert data["momo_link"] == "https://nhantien.momo.vn/0912345678"

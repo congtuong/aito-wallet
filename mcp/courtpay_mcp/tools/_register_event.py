@@ -4,13 +4,9 @@ The MCP server owns the tool signature and docstring; the
 implementation lives in ``courtpay_mcp.tools.event_tools``.
 """
 
-from courtpay_mcp.server import current_db
-from courtpay_mcp.tools._registration import mcp_tool
 from courtpay_mcp.tenant_context import get_member_id, get_tenant_id
 from courtpay_mcp.tools import event_tools
-
-
-
+from courtpay_mcp.tools._registration import mcp_tool
 
 
 @mcp_tool
@@ -35,13 +31,10 @@ async def create_event(
     Returns:
         Structured dict: {success, message, data: {event_id, title, status, created_by_name}}.
     """
-    tenant_id = get_tenant_id()
-    member_id = get_member_id()
-    async with current_db() as db:
-        return await event_tools.create_event(
-            db, tenant_id, title, description, start_time, end_time, location,
-            requester_member_id=member_id,
-        )
+    return await event_tools.create_event(
+        get_tenant_id(), title, description, start_time, end_time, location,
+        requester_member_id=get_member_id(),
+    )
 
 
 @mcp_tool
@@ -55,9 +48,7 @@ async def list_events(status_filter: str | None = None) -> dict:
         Structured dict: {success, message, data: {events: [{id, title, status,
         vote_count, created_by_name, start_time, end_time, location}]}}.
     """
-    tenant_id = get_tenant_id()
-    async with current_db() as db:
-        return await event_tools.list_events(db, tenant_id, status_filter)
+    return await event_tools.list_events(get_tenant_id(), status_filter)
 
 
 @mcp_tool
@@ -70,10 +61,9 @@ async def event_vote(event_id: str) -> dict:
     Returns:
         Structured dict: {success, message, data: {vote_id, event_id, vote_kind}}.
     """
-    tenant_id = get_tenant_id()
-    member_id = get_member_id()
-    async with current_db() as db:
-        return await event_tools.event_vote(db, tenant_id, event_id, requester_member_id=member_id)
+    return await event_tools.event_vote(
+        get_tenant_id(), event_id, requester_member_id=get_member_id()
+    )
 
 
 @mcp_tool
@@ -86,12 +76,9 @@ async def event_close_voting(event_id: str) -> dict:
     Returns:
         Structured dict: {success, message, data: {event_id, status}}.
     """
-    tenant_id = get_tenant_id()
-    member_id = get_member_id()
-    async with current_db() as db:
-        return await event_tools.event_close_voting(
-            db, tenant_id, event_id, requester_member_id=member_id,
-        )
+    return await event_tools.event_close_voting(
+        get_tenant_id(), event_id, requester_member_id=get_member_id()
+    )
 
 
 @mcp_tool
@@ -131,15 +118,20 @@ async def event_convert(
         approve_expense(cash_out_id) from a majority of participants, then
         close_expense(cash_out_id) to update balances.
     """
-    tenant_id = get_tenant_id()
-    member_id = get_member_id()
-    async with current_db() as db:
-        return await event_tools.event_convert(
-            db, tenant_id, event_id, paid_by_member_id, category,
-            total_amount, split_type, title, line_item_description,
-            custom_amounts, percentages, notes,
-            requester_member_id=member_id,
-        )
+    return await event_tools.event_convert(
+        get_tenant_id(),
+        event_id,
+        paid_by_member_id,
+        category,
+        total_amount,
+        split_type,
+        title,
+        line_item_description,
+        custom_amounts,
+        percentages,
+        notes,
+        requester_member_id=get_member_id(),
+    )
 
 
 @mcp_tool
@@ -158,9 +150,6 @@ async def get_or_create_share_token(rotate: bool = False) -> dict:
     Raises:
         ValueError: If requester is missing or not an admin/owner.
     """
-    tenant_id = get_tenant_id()
-    member_id = get_member_id()
-    async with current_db() as db:
-        return await event_tools.get_or_create_share_token(
-            db, tenant_id, rotate, requester_member_id=member_id,
-        )
+    return await event_tools.get_or_create_share_token(
+        get_tenant_id(), rotate, requester_member_id=get_member_id()
+    )

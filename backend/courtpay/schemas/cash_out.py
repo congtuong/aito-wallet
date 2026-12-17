@@ -74,6 +74,7 @@ class CashOutCreate(BaseModel):
     title: str | None = Field(None, max_length=200)
     category: str  # booking, ministop, coaching, equipment, other
     discount_amount: int = Field(0, ge=0, le=MAX_VND)
+    total_amount: int | None = Field(None, ge=0, le=MAX_VND)
     line_items: list[CashOutLineItemCreate] = Field(..., max_length=100)
     notes: str | None = Field(None, max_length=4000)
 
@@ -94,6 +95,7 @@ class CashOutValidateRequest(BaseModel):
     title: str | None = None
     category: str = "other"
     discount_amount: int = 0
+    total_amount: int | None = Field(None, ge=0, le=MAX_VND)
     line_items: list[CashOutLineItemCreate]
     notes: str | None = None
 

@@ -1,7 +1,7 @@
 ---
 name: module-event
 description: 'Lịch đánh cầu lông — tạo / list / vote / đóng vote / chuyển thành expense. Use khi user nói event, lịch đánh, sự kiện, điểm danh, vote.'
-allowed-tools: [list_events, create_event, event_vote, event_close_voting, event_convert]
+allowed-tools: [list_events, create_event, event_vote, event_close_voting, event_convert, get_or_create_share_token]
 ---
 
 # Module Event
@@ -14,7 +14,7 @@ allowed-tools: [list_events, create_event, event_vote, event_close_voting, event
 
 ## QUY TẮC TOOL GHI (BẮT BUỘC)
 - Tool ĐỌC: `list_events` → gọi ngay khi cần.
-- Tool GHI: `create_event`, `event_vote`, `event_close_voting`, `event_convert`.
+- Tool GHI: `create_event`, `event_vote`, `event_close_voting`, `event_convert`, `get_or_create_share_token`.
 - Trước khi gọi bất kỳ tool GHI nào: phải có đủ tham số bắt buộc và giá trị xác định; thiếu/mơ hồ → hỏi đúng 1 câu ngắn, KHÔNG gọi tool ghi, KHÔNG tự đoán/điền/bịa.
 - Đủ thông tin → KHÔNG gọi tool ghi ngay. Trả lời bằng text trình bày **Bản xem xác nhận** gồm 3 phần: (1) hành động sẽ thực hiện, (2) thông tin record sẽ ghi, (3) câu hỏi xác nhận rõ ràng "Bạn xác nhận ... không?".
 - Bản xem xác nhận BẮT BUỘC rõ record: tạo → tiêu đề, ngày giờ bắt đầu/kết thúc (giờ địa phương), địa điểm, mô tả/người mời; vote → event nào (tiêu đề + ngày giờ) và RSVP yes cho bạn; đóng vote → event nào + trạng thái; chuyển expense → event nào + tổng tiền + người tham gia/người trả. KHÔNG chỉ hỏi "Bạn xác nhận ... không?" chung chung.
@@ -36,6 +36,7 @@ allowed-tools: [list_events, create_event, event_vote, event_close_voting, event
   Tool chỉ ghi RSVP `yes` cho member đang đăng nhập; không có tham số vote.
 - "đóng vote" / "chốt danh sách" → TEXT trình bày dự định đóng vote event nào + hỏi xác nhận; user xác nhận → `event_close_voting(event_id=last_event_id)`.
 - "chuyển thành expense" → TEXT trình bày dự định chuyển event nào thành expense + tổng tiền + người trả + cách chia (voters chia đều mặc định) + hỏi xác nhận; thiếu tổng tiền hoặc người trả thì hỏi. User xác nhận → `event_convert(event_id=last_event_id, paid_by_member_id=<tên hoặc UUID người trả>, category=booking, total_amount=<tổng>, split_type=equal)` (`paid_by_member_id` nhận tên hoặc UUID; `split_type` hợp lệ: `equal | custom | percentage | host_pays_all`).
+- "link lịch iCal / share lịch" → TEXT trình bày dự định lấy link lịch chia sẻ của nhóm (hoặc xoay token nếu user yêu cầu) + xin xác nhận; user xác nhận → `get_or_create_share_token()` (xoay token: `get_or_create_share_token(rotate=true)`). Không in raw token quá dài; trả link/trạng thái ngắn gọn. Token này là link lịch iCal của cả nhóm, không phải link riêng từng event.
 - "sửa event" / "đổi giờ" / "đổi địa điểm" / "huỷ event" → **không có tool**:
   nói rõ phải sửa/huỷ trong app (sheet sự kiện), KHÔNG bịa `cancel_event`/`update_event`.
 

@@ -1,91 +1,159 @@
-"""The expense tools: create, list, close, update and delete a shared expense.
+"""Expense tools over the backend API. All ledger changes happen in the backend."""
 
-The implementation is split by concern:
-
-- ``_expense_validation`` — the field-level checks on an expense draft
-- ``_expense_members`` — resolving the creator, the payer and the participants
-- ``_expense_shares`` — the share arithmetic
-- ``_expense_create`` — validating a draft and writing it
-- ``_expense_detail`` — listing and reading expenses
-- ``_expense_close`` — closing an expense and settling up
-- ``_expense_cancel`` — cancelling and deleting
-- ``_expense_update`` — changing the payer or the details, reopening
-
-This module holds the tools themselves.
-"""
-
-from courtpay_mcp.repositories.cash_out_repo import CashOutRepo
-from courtpay_mcp.tools._response import ok, fail
-from sqlalchemy.ext.asyncio import AsyncSession
-from typing import Any
-import uuid
-from courtpay_mcp.tools._expense_create import validate_cash_out, create_expense, _authorize_expense_creation, create_multi_line_expense  # noqa: F401  (re-exported)
-from courtpay_mcp.tools._expense_detail import list_expenses, _build_line_item_details, _aggregate_participant_totals, _build_shares_data, get_expense_detail  # noqa: F401  (re-exported)
-from courtpay_mcp.tools._expense_close import _authorize_expense_close, _build_transfer_list, close_expense  # noqa: F401  (re-exported)
-from courtpay_mcp.tools._expense_vote import cast_expense_vote  # noqa: F401  (re-exported)
-from courtpay_mcp.tools._expense_cancel import _authorize_expense_cancel, _assert_no_completed_cancellation_transfers, cancel_expense, _authorize_expense_delete, _delete_expense_rows, delete_expense  # noqa: F401  (re-exported)
-from courtpay_mcp.tools._expense_update import _load_expense_for_payer_update, _authorize_expense_payer_update, update_expense_payer, reopen_expense, _authorize_expense_update, _apply_expense_updates, _may_reopen_expense, _authorize_expense_reopen, _assert_no_completed_transfers, _cancel_pending_transfers  # noqa: F401  (re-exported)
-
-# Re-exported so that callers can keep importing the share helpers from here.
-from courtpay_mcp.tools._expense_shares import (  # noqa: F401
-    _aggregate_shares,
-    _apply_discount_to_share_maps,
-    _expense_shares_list,
-    calculate_shares,
+from courtpay_mcp import backend
+from courtpay_mcp.tools._expense_create import (
+    create_expense,
+    create_multi_line_expense,
+    validate_cash_out,
 )
+from courtpay_mcp.tools._expense_detail import (
+    cash_out_path,
+    get_expense_detail,
+    list_expenses,
+    member_names,
+)
+from courtpay_mcp.tools._expense_vote import cast_expense_vote
+from courtpay_mcp.tools._member_resolver import resolve_member
+from courtpay_mcp.tools._response import fail, ok
+
+__all__ = [
+    "cancel_expense",
+    "cast_expense_vote",
+    "close_expense",
+    "create_expense",
+    "create_multi_line_expense",
+    "delete_expense",
+    "get_expense_detail",
+    "list_expenses",
+    "reopen_expense",
+    "update_expense",
+    "update_expense_payer",
+    "validate_cash_out",
+]
+
 
 async def update_expense(
-    db: AsyncSession,
     tenant_id: str,
     cash_out_id: str,
     title: str | None = None,
     category: str | None = None,
     notes: str | None = None,
+    *,
     requester_member_id: str | None = None,
-) -> dict[str, Any]:
-    """Update details of a pending expense.
-
-    Args:
-        db: Database session
-        tenant_id: Tenant UUID as string
-        cash_out_id: CashOut UUID as string
-        title: New title (optional)
-        category: New category (optional)
-        notes: New notes (optional)
-        requester_member_id: Authenticated member UUID as string
-
-    Returns:
-        Structured response dict with updated expense data
-    """
-    repo = CashOutRepo(db)
-    tenant_uuid = uuid.UUID(tenant_id)
-    cash_out_uuid = uuid.UUID(cash_out_id)
-
-    cash_out = await repo.get_by_id(cash_out_uuid)
-    if not cash_out or cash_out.tenant_id != tenant_uuid:
-        raise ValueError("Expense not found or access denied.")
-
-    # Security check: only the creator or admin/owner can update an expense
-    await _authorize_expense_update(db, cash_out, tenant_uuid, requester_member_id)
-
-    if cash_out.status not in ("pending_approval", "open"):
-        raise ValueError(f"Cannot update expense with status: {cash_out.status}")
-
-    updates = _apply_expense_updates(cash_out, title, category, notes)
-
-    if not updates:
+) -> dict:
+    changes = {
+        key: value
+        for key, value in {"title": title, "category": category, "notes": notes}.items()
+        if value is not None
+    }
+    if not changes:
         return fail("No changes specified.")
-
-    from courtpay_mcp.services.notifications import notify_cash_out_terms_changed
-
-    await notify_cash_out_terms_changed(db, cash_out)
-    await db.commit()
+    row = await backend.request(
+        "PATCH",
+        cash_out_path(tenant_id, cash_out_id),
+        tenant_id=tenant_id,
+        member_id=requester_member_id,
+        json=changes,
+    )
     return ok(
         "Expense updated",
         {
-            "cash_out_id": str(cash_out.id),
-            "title": cash_out.title,
-            "category": cash_out.category,
-            "notes": cash_out.notes,
+            "cash_out_id": row["id"],
+            "title": row["title"],
+            "category": row["category"],
+            "notes": row.get("notes"),
         },
     )
+
+
+async def update_expense_payer(
+    tenant_id: str,
+    cash_out_id: str,
+    new_paid_by_name: str,
+    *,
+    requester_member_id: str | None = None,
+) -> dict:
+    payer = await resolve_member(tenant_id, new_paid_by_name, member_id=requester_member_id)
+    row = await backend.request(
+        "PATCH",
+        cash_out_path(tenant_id, cash_out_id),
+        tenant_id=tenant_id,
+        member_id=requester_member_id,
+        json={"paid_by": payer["id"]},
+    )
+    return ok(
+        "Payer updated",
+        {"cash_out_id": row["id"], "new_paid_by_name": payer["name"]},
+    )
+
+
+async def _transition(
+    tenant_id: str, cash_out_id: str, action: str, requester_member_id: str | None
+) -> dict:
+    row = await backend.request(
+        "POST",
+        f"{cash_out_path(tenant_id, cash_out_id)}/{action}",
+        tenant_id=tenant_id,
+        member_id=requester_member_id,
+    )
+    return {"cash_out_id": row["id"], "status": row["status"]}
+
+
+async def close_expense(
+    tenant_id: str, cash_out_id: str, *, requester_member_id: str | None = None
+) -> dict:
+    data = await _transition(tenant_id, cash_out_id, "close", requester_member_id)
+    message = "Expense closed, balances updated"
+    try:
+        transfers = await backend.paginate(
+            f"/api/transfers/{tenant_id}",
+            params={"cash_out_id": data["cash_out_id"], "exclude_status": "cancelled"},
+            tenant_id=tenant_id,
+            member_id=requester_member_id,
+        )
+        names = {}
+        if any(
+            not t.get("from_member_name") or not t.get("to_member_name")
+            for t in transfers
+        ):
+            names = await member_names(tenant_id, requester_member_id)
+    except backend.BackendError as exc:
+        # The close has committed. Do not invite a retry of the mutation.
+        data["transfers"] = None
+        return ok(f"{message}. Could not load transfers: {exc}", data)
+    data["transfers"] = [
+        {
+            "id": t["id"],
+            "from_name": t.get("from_member_name") or names.get(t["from_member_id"], "Unknown"),
+            "to_name": t.get("to_member_name") or names.get(t["to_member_id"], "Unknown"),
+            "amount": t["amount"],
+        }
+        for t in transfers
+    ]
+    return ok(message, data)
+
+
+async def cancel_expense(
+    tenant_id: str, cash_out_id: str, *, requester_member_id: str | None = None
+) -> dict:
+    data = await _transition(tenant_id, cash_out_id, "cancel", requester_member_id)
+    return ok("Expense cancelled", data)
+
+
+async def reopen_expense(
+    tenant_id: str, cash_out_id: str, *, requester_member_id: str | None = None
+) -> dict:
+    data = await _transition(tenant_id, cash_out_id, "reopen", requester_member_id)
+    return ok("Expense reopened for editing", data)
+
+
+async def delete_expense(
+    tenant_id: str, cash_out_id: str, *, requester_member_id: str | None = None
+) -> dict:
+    await backend.request(
+        "DELETE",
+        cash_out_path(tenant_id, cash_out_id),
+        tenant_id=tenant_id,
+        member_id=requester_member_id,
+    )
+    return ok("Expense deleted", {"cash_out_id": cash_out_id, "deleted": True})

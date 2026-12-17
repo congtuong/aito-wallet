@@ -8,11 +8,10 @@ to individual requests, even under concurrent async handling.
 """
 from contextvars import ContextVar
 
-# Set by ApiKeyMiddleware after DB validation, read by MCP tools.
+# Set by ApiKeyMiddleware from the caller's headers, read by MCP tools.
 # These are request-scoped: each async task gets its own copy.
 tenant_id_var: ContextVar[str | None] = ContextVar("tenant_id", default=None)
 member_id_var: ContextVar[str | None] = ContextVar("member_id", default=None)
-auth_token_var: ContextVar[str | None] = ContextVar("auth_token", default=None)
 
 
 def get_tenant_id() -> str:

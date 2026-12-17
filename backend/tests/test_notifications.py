@@ -14,6 +14,7 @@ from sqlalchemy import select
 from courtpay.models.notification import Notification
 from courtpay.models.tenant_member import TenantMember
 from courtpay.services.notifications.outbox import NotificationOutbox
+from courtpay.services.notifications.service import NotificationService
 from courtpay.shared.time import now_utc
 from tests.support import link_member_account, reachable_channels
 
@@ -185,6 +186,68 @@ async def test_list_unread_filters(db_session):
     assert n1.id in ids
     assert n2.id not in ids
     assert n3.id in ids
+
+
+@pytest.mark.asyncio
+async def test_member_notification_list_filters_type_and_orders_newest_first(
+    db_session,
+):
+    tenant_id = uuid.uuid4()
+    member_id = uuid.uuid4()
+    member = TenantMember(
+        id=member_id,
+        tenant_id=tenant_id,
+        name="M",
+        balance=0,
+        joined_at=datetime.now(),
+    )
+    db_session.add(member)
+    await db_session.flush()
+
+    outbox = NotificationOutbox(db_session)
+    older = await outbox.enqueue(
+        tenant_id=tenant_id,
+        member_id=member_id,
+        type="cash_out",
+        title="Older",
+        message=None,
+        notif_metadata=None,
+        channels=("in_app",),
+    )
+    other_type = await outbox.enqueue(
+        tenant_id=tenant_id,
+        member_id=member_id,
+        type="payment",
+        title="Other",
+        message=None,
+        notif_metadata=None,
+        channels=("in_app",),
+    )
+    newer = await outbox.enqueue(
+        tenant_id=tenant_id,
+        member_id=member_id,
+        type="cash_out",
+        title="Newer",
+        message=None,
+        notif_metadata=None,
+        channels=("in_app",),
+    )
+    other_type.created_at = now_utc()
+    older.created_at = now_utc() - timedelta(minutes=2)
+    newer.created_at = now_utc() - timedelta(minutes=1)
+    await db_session.flush()
+
+    rows, total = await NotificationService(db_session).list_for_member(
+        member_id,
+        tenant_id,
+        unread_only=False,
+        page=1,
+        page_size=10,
+        notification_type="cash_out",
+    )
+
+    assert total == 2
+    assert [row.id for row in rows] == [newer.id, older.id]
 
 
 @pytest.mark.asyncio

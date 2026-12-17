@@ -86,13 +86,8 @@ Run `sentrux check .` before committing. The rules live in `.sentrux/rules.toml`
 encode the boundaries below. `sentrux gate --save .` records the current Quality Signal
 as the baseline for the next change.
 
-- **No dependency cycles.** The graph must stay acyclic. Two patterns break this if you
+- **No dependency cycles.** The graph must stay acyclic. One pattern breaks this if you
   are not careful:
-  - A module that both `main` imports *and* imports `main` back. The MCP tool modules
-    (`mcp/courtpay_mcp/tools/_register_*.py`) resolve their session factory through
-    `sys.modules["courtpay_mcp.main"].get_db` at call time on purpose — a static
-    `import courtpay_mcp.main` there closes a cycle, because `main` imports the tool
-    modules to register their tools.
   - The backend service layer reaches sibling services through the port modules
     (`backend/courtpay/services/{transfers,settlements,cash_outs}/port.py`), which
     resolve their target **by name** via `importlib.import_module(...)`. A static
@@ -114,12 +109,10 @@ as the baseline for the next change.
   implementation lives in the matching `tools/<domain>_tools.py`. `main.py` imports the
   registration modules (that import is what registers the tools) and re-exports the
   tool functions, so `from courtpay_mcp.main import <tool>` keeps working.
-- **The two biggest MCP tool modules are split by concern**:
-  `expense_tools.py` re-exports from `_expense_validation`, `_expense_members`,
-  `_expense_shares`, `_expense_create`, `_expense_detail`, `_expense_close`,
-  `_expense_cancel` and `_expense_update`; `settlement_tools.py` re-exports from
-  `_settlement_batches`, `_settlement_bank`, `_settlement_debts` and
-  `_settlement_transfers`.
+- **The MCP server is an HTTP adapter only**: no model, repository, or database code
+  lives in `mcp/`. Tools call the backend through `courtpay_mcp/backend.py`; expense
+  helpers live in `_expense_{create,detail,members,validation,vote}.py`, settlement
+  batch helpers in `_settlement_batches.py`.
 - **A backend service is split into a mixin per concern**, and the service class
   inherits them:
   - `services/cash_outs/` — `validation.py`, `line_items.py`, `shares.py`, `transfers.py`,
@@ -169,14 +162,12 @@ as the baseline for the next change.
 Some modules must read a collaborator through another module rather than importing
 it directly, because the tests patch that collaborator on the *other* module:
 
-- `mcp/courtpay_mcp/server.py:current_db()` — the MCP tool modules resolve the
-  session through `sys.modules["courtpay_mcp.main"].get_db` at call time.
 - `agents/courtpay_agents/telegram_bot/dependencies.py:deps` — the Telegram handler
   modules resolve the collaborators through
   `sys.modules["courtpay_agents.telegram_bot.handlers"]` at call time.
 
-A static import in either place closes a dependency cycle. If you add a collaborator
-to one of those packages, resolve it the same way, or the patch stops taking effect.
+A static import closes a dependency cycle. If you add a collaborator to that
+package, resolve it the same way, or the patch stops taking effect.
 
 ### Git staging — never sweep
 

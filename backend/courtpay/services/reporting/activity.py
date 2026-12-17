@@ -38,12 +38,15 @@ def _apply_activity_filters(
     *,
     event: str | None,
     actor: uuid.UUID | None,
+    entity_type: str | None,
     date_from: datetime | None,
     date_to: datetime | None,
 ) -> Select:
     """Narrow the activity-log query with the optional admin filters."""
     if event:
         stmt = stmt.where(ActivityLog.action == event)
+    if entity_type:
+        stmt = stmt.where(ActivityLog.entity_type == entity_type)
     if actor:
         stmt = stmt.where(ActivityLog.member_id == actor)
     if date_from is not None:
@@ -77,6 +80,7 @@ async def list_activity(
     params: Annotated[PaginationParams, Depends()],
     event: str | None = Query(default=None, alias="event"),
     actor: uuid.UUID | None = Query(default=None, alias="actor"),
+    entity_type: str | None = Query(default=None, alias="entity_type"),
     date_from: datetime | None = Query(default=None, alias="from"),
     date_to: datetime | None = Query(default=None, alias="to"),
     db: AsyncSession = Depends(get_db, scope="function"),
@@ -98,6 +102,7 @@ async def list_activity(
         stmt,
         event=event,
         actor=actor,
+        entity_type=entity_type,
         date_from=date_from,
         date_to=date_to,
     )

@@ -16,7 +16,7 @@ from starlette.routing import Route
 
 from courtpay_mcp.config import settings
 from courtpay_mcp.middleware import ApiKeyMiddleware
-from courtpay_mcp.server import get_db, mcp  # noqa: F401  (get_db is the patch target)
+from courtpay_mcp.server import mcp
 
 logger = logging.getLogger(__name__)
 

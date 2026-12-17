@@ -1,116 +1,86 @@
-# Set required environment variables for testing BEFORE any imports
+"""Exercise the real adapter up to its outbound HTTP boundary."""
+
+import json
 import os
+from collections import deque
 
-# IMPORTANT: Set these before any imports to prevent database connection errors
-os.environ["DATABASE_URL"] = "sqlite+aiosqlite:///:memory:"
-os.environ.setdefault("MCP_PORT", "8002")
-# Required by Settings (Field(min_length=32)); tests use their own values.
-os.environ.setdefault("JWT_SECRET", "mcp-test-jwt-secret-32-chars-minimum-aaaa")
-os.environ.setdefault("MCP_API_KEY", "mcp-test-api-key-32-chars-minimum-bbbbbb")
-
-import asyncio
-import uuid
-
+import httpx
 import pytest
-import pytest_asyncio
-from sqlalchemy import Text
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
-from sqlalchemy.types import UserDefinedType
 
-from courtpay_mcp.models.base import Base
-import sqlalchemy as sa
+# Settings are loaded once, when the first test module imports the server.
+os.environ["MCP_API_KEY"] = "mcp-test-only-credential-32-characters"
+os.environ["SERVICE_API_KEY"] = "backend-test-only-credential"
+os.environ["BACKEND_URL"] = "https://backend.test"
 
-
-# Custom UUID type for SQLite compatibility
-class UUID(UserDefinedType):
-    cache_ok = True
-
-    def get_col_spec(self):
-        return "CHAR(32)"
-
-    def bind_processor(self, dialect):
-        def process(value):
-            if value is None:
-                return None
-            return value.hex if hasattr(value, "hex") else str(value)
-        return process
-
-    def result_processor(self, dialect, coltype):
-        def process(value):
-            if value is None:
-                return None
-            return uuid.UUID(hex=value)
-        return process
+TENANT = "11111111-1111-4111-8111-111111111111"
+ACTOR = "22222222-2222-4222-8222-222222222222"
+OTHER = "33333333-3333-4333-8333-333333333333"
+EXPENSE = "44444444-4444-4444-8444-444444444444"
+ROOT = f"/api/tenants/{TENANT}"
 
 
-# Use in-memory SQLite for faster tests
-TEST_DATABASE_URL = "sqlite+aiosqlite:///:memory:"
+@pytest.fixture
+def actor():
+    from courtpay_mcp.tenant_context import member_id_var, tenant_id_var
 
-engine = create_async_engine(
-    TEST_DATABASE_URL,
-    echo=False,
-    connect_args={"check_same_thread": False},
-)
-TestSession = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
-
-
-@pytest.fixture(scope="session")
-def event_loop():
-    loop = asyncio.new_event_loop()
-    yield loop
-    loop.close()
+    tenant = tenant_id_var.set(TENANT)
+    member = member_id_var.set(ACTOR)
+    try:
+        yield
+    finally:
+        member_id_var.reset(member)
+        tenant_id_var.reset(tenant)
 
 
-@pytest_asyncio.fixture(autouse=True)
-async def setup_db():
-    # Import all models to ensure they're registered with Base
-    from courtpay_mcp.models import (
-        tenant, tenant_member, cash_out, transfer, user,
-        bank_config, notification, activity_log, cash_out_note,
-        recurring_cash_out, settlement, event,
-    )
-
-    # Replace Uuid with our custom UUID type for SQLite
-    for model in Base.__subclasses__():
-        for col in model.__table__.columns:
-            if isinstance(col.type, sa.Uuid):
-                col.type = UUID()
-
-    # Replace JSONB with Text for SQLite compatibility
-    for model in Base.__subclasses__():
-        for col in model.__table__.columns:
-            if hasattr(col.type, "__class__") and "JSONB" in str(col.type.__class__):
-                col.type = Text()
-
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
-    yield
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.drop_all)
+@pytest.fixture
+def headers():
+    return {
+        "X-MCP-API-Key": os.environ["MCP_API_KEY"],
+        "X-Tenant-Id": TENANT,
+        "X-Member-Id": ACTOR,
+    }
 
 
-@pytest_asyncio.fixture
-async def db_session():
-    async with TestSession() as session:
-        yield session
+@pytest.fixture(autouse=True)
+async def expect(monkeypatch):
+    """Queue matching requests; fail on any extra, missing or mis-scoped call."""
+    from courtpay_mcp import backend
+
+    pending = deque()
+
+    def enqueue(method, path, data, *, params=None, body=None):
+        pending.append((method, path, params, body, data))
+
+    async def handle(request):
+        assert pending, f"Unexpected {request.method} {request.url}"
+        method, path, params, body, data = pending.popleft()
+        assert (request.method, request.url.path) == (method, path)
+        assert request.url.params == httpx.QueryParams(params)
+        assert (json.loads(request.content) if request.content else None) == body
+        assert request.headers["X-Service-Key"] == os.environ["SERVICE_API_KEY"]
+        assert request.headers["X-Tenant-Id"] == TENANT
+        assert request.headers["X-Member-Id"] == ACTOR
+        assert "X-MCP-API-Key" not in request.headers
+        if isinstance(data, httpx.HTTPError):
+            raise data
+        if isinstance(data, httpx.Response):
+            return data
+        return httpx.Response(200, json={"ok": True, "data": data})
+
+    async with httpx.AsyncClient(
+        base_url=os.environ["BACKEND_URL"], transport=httpx.MockTransport(handle)
+    ) as client:
+        monkeypatch.setattr(backend, "_client", client)
+        yield enqueue
+    assert not pending, f"Expected backend requests not made: {list(pending)}"
 
 
-def make_db_override(db_session: AsyncSession):
-    """A ``get_db`` stand-in that yields the test session.
+@pytest.fixture
+def resolve(expect):
+    def member(name, member_id):
+        expect(
+            "GET", f"{ROOT}/members/resolve", {"id": member_id, "name": name},
+            params={"name": name},
+        )
 
-    One implementation for every test that patches the MCP server's
-    database dependency:
-
-        with patch("courtpay_mcp.main.get_db", make_db_override(db_session)):
-    """
-    from contextlib import asynccontextmanager
-
-    @asynccontextmanager
-    async def override_get_db():
-        yield db_session
-
-    return override_get_db
-
-
-def make_uuid() -> str:
-    return str(uuid.uuid4())
+    return member

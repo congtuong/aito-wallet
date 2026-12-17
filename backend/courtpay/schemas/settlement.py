@@ -63,6 +63,7 @@ class SettlementBatchResponse(BaseModel):
     remaining_amount: int = 0
     from_member_name: str = ""
     to_member_name: str = ""
+    created_at: datetime | None = None
 
     model_config = {"from_attributes": True}
 

@@ -238,7 +238,7 @@ async def get_or_create_settlement(
         batch.from_member_id
     )
     return SettlementQrResponse(
-        batch=_batch_to_response(batch),
+        batch=await _batch_response_with_names(service, tenant_id, batch),
         qr_payload=qr_payload,
         transfer_content=settlement_content(batch.id),
         bank_details=bank_details,
@@ -285,7 +285,7 @@ async def bulk_create_settlements(
         qr_payload, bank_details = await service.generate_qr(batch)
         responses.append(
             SettlementQrResponse(
-                batch=_batch_to_response(batch),
+                batch=await _batch_response_with_names(service, tenant_id, batch),
                 qr_payload=qr_payload,
                 transfer_content=settlement_content(batch.id),
                 bank_details=bank_details,
@@ -417,7 +417,7 @@ async def confirm_settlement(
             notification_id=notification_id,
             idempotency_key=idempotency_key,
         )
-        return _batch_to_response(updated)
+        return await _batch_response_with_names(service, tenant_id, updated)
     except PermissionDenied as e:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(e))
     except ValueError as e:
@@ -447,7 +447,7 @@ async def cancel_settlement(
             tenant_id=tenant_id,
             actor_member_id=current_member.id,
         )
-        return _batch_to_response(batch)
+        return await _batch_response_with_names(service, tenant_id, batch)
     except ValueError as e:
         detail = str(e)
         code = (
@@ -553,7 +553,21 @@ def _batch_to_response(batch: SettlementBatch) -> SettlementBatchResponse:
         transfer_ids=_batch_transfer_ids(batch),
         paid_amount=batch.paid_amount,
         remaining_amount=remaining,
+        created_at=getattr(batch, "created_at", None),
     )
+
+
+async def _batch_response_with_names(
+    service: SettlementService, tenant_id: uuid.UUID, batch: SettlementBatch
+) -> SettlementBatchResponse:
+    """Batch response enriched with both member names."""
+    response = _batch_to_response(batch)
+    triple = await service.get_batch_with_members(batch.id, tenant_id)
+    if triple is not None:
+        _, from_member, to_member = triple
+        response.from_member_name = from_member.name if from_member else ""
+        response.to_member_name = to_member.name if to_member else ""
+    return response
 
 
 def _batch_paid_at(batch: SettlementBatch) -> str | None:

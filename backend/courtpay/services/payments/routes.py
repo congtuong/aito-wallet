@@ -146,6 +146,14 @@ async def create_bank_transfer_qr(
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
 
+    from courtpay.services.payments.bank_list import bank_short_name_for_bin
+
+    payer = (
+        await service.member_repo.get_by_id(transfer.from_member_id)
+        if transfer.from_member_id
+        else None
+    )
+    receiver = await service.member_repo.get_by_id(transfer.to_member_id)
     return BankTransferQRResponse(
         transfer_id=transfer.id,
         tenant_id=transfer.tenant_id,
@@ -160,6 +168,9 @@ async def create_bank_transfer_qr(
         bank_bin=bank_details["bank_bin"],
         bank_account_number=bank_details["bank_account_number"],
         bank_account_name=bank_details["bank_account_name"],
+        bank_name=bank_short_name_for_bin(bank_details["bank_bin"]),
+        from_member_name=payer.name if payer else None,
+        to_member_name=receiver.name if receiver else None,
         bank_code=bank_details.get("bank_code"),
         momo_link=bank_details.get("momo_link"),
         qr_payload=qr_payload,

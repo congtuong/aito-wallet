@@ -16,6 +16,10 @@ class ReportSummary(BaseModel):
     # the dashboard/stats surface needs to show that they exist.
     pending_cash_outs_count: int = 0
     pending_cash_outs_amount: int = 0
+    # Every non-closed, non-cancelled expense (matches the assistant's
+    # unsettled-expense report).
+    cash_outs_unsettled_count: int = 0
+    cash_outs_unsettled_amount: int = 0
     by_category: list[CategorySummary]
 
 
@@ -31,6 +35,7 @@ class MonthlyBreakdown(BaseModel):
     month: date
     total_payments: int
     total_cash_outs: int
+    total_cash_outs_unsettled: int = 0
     total_transfers: int
 
 

@@ -5,7 +5,10 @@ default or the creditor's — and the QR built from it.
 """
 
 from courtpay.models.settlement import SettlementBatch
-from courtpay.services.payments.bank_list import bank_code_for_bin
+from courtpay.services.payments.bank_list import (
+    bank_code_for_bin,
+    bank_short_name_for_bin,
+)
 from courtpay.services.settlements.bank_resolution import (
     resolve_creditor_momo_link,
     resolve_settlement_bank_details,
@@ -66,6 +69,7 @@ class SettlementBankMixin:
             "bank_account_number": bank_account_number,
             "bank_account_name": bank_account_name,
             "bank_code": bank_code_for_bin(bank_bin),
+            "bank_name": bank_short_name_for_bin(bank_bin),
             "momo_link": await resolve_creditor_momo_link(
                 self.session,
                 tenant_id=batch.tenant_id,

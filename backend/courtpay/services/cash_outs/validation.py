@@ -68,6 +68,21 @@ class CashOutValidationMixin:
                 errors.append(str(exc))
         return normalized_discount
 
+    def _confirmed_total_error(
+        self, computed_total: int, confirmed_total: int | None
+    ) -> str | None:
+        """Return the mismatch message when the confirmed total differs."""
+        if confirmed_total is None:
+            return None
+        if int(confirmed_total) == computed_total:
+            return None
+        return (
+            f"line_items minus discount_amount add up to {computed_total:,} VND but "
+            f"total_amount is {int(confirmed_total):,} VND. Fix the rows/total_amount; "
+            "do not add a VAT row or invent a balancing row - ask the user which "
+            "amount is right."
+        )
+
     def _validate_reported_shares(
         self,
         prepared: list[dict],

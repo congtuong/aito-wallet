@@ -91,6 +91,15 @@ class ReportingService:
         pending_result = await self.db.execute(stmt_pending)
         pending_count, pending_amount = pending_result.one()
 
+        stmt_unsettled = select(
+            func.count(CashOut.id), func.coalesce(func.sum(CashOut.total_amount), 0)
+        ).where(
+            CashOut.tenant_id == tenant_id,
+            CashOut.status.not_in(["closed", "cancelled"]),
+        )
+        unsettled_result = await self.db.execute(stmt_unsettled)
+        unsettled_count, unsettled_amount = unsettled_result.one()
+
         # Get total transfers (member-to-member only, from_member_id IS NOT NULL)
         stmt_transfers = select(func.sum(Transfer.amount)).where(
             Transfer.tenant_id == tenant_id,
@@ -128,6 +137,8 @@ class ReportingService:
             total_transfers=total_transfers,
             pending_cash_outs_count=int(pending_count or 0),
             pending_cash_outs_amount=int(pending_amount or 0),
+            cash_outs_unsettled_count=int(unsettled_count or 0),
+            cash_outs_unsettled_amount=int(unsettled_amount or 0),
             by_category=by_category,
         )
 
@@ -142,12 +153,14 @@ class ReportingService:
         """
         payments_by_month = await self._monthly_payments(tenant_id)
         cash_outs_by_month = await self._monthly_cash_outs(tenant_id)
+        unsettled_by_month = await self._monthly_unsettled_cash_outs(tenant_id)
         transfers_by_month = await self._monthly_transfers(tenant_id)
 
         # Combine all months
         all_months = (
             set(payments_by_month.keys())
             | set(cash_outs_by_month.keys())
+            | set(unsettled_by_month.keys())
             | set(transfers_by_month.keys())
         )
 
@@ -158,6 +171,7 @@ class ReportingService:
                     month=month,
                     total_payments=int(payments_by_month.get(month, 0)),
                     total_cash_outs=int(cash_outs_by_month.get(month, 0)),
+                    total_cash_outs_unsettled=int(unsettled_by_month.get(month, 0)),
                     total_transfers=int(transfers_by_month.get(month, 0)),
                 )
             )
@@ -183,6 +197,17 @@ class ReportingService:
             CashOut.total_amount,
             CashOut.tenant_id == tenant_id,
             CashOut.status == "closed",
+        )
+        result_cash_outs = await self.db.execute(stmt_cash_outs)
+        return {to_date(row.month): row.total_amount for row in result_cash_outs}
+
+    async def _monthly_unsettled_cash_outs(self, tenant_id: uuid.UUID) -> dict:
+        """Monthly totals of unsettled cash outs."""
+        stmt_cash_outs = monthly_total_statement(
+            CashOut,
+            CashOut.total_amount,
+            CashOut.tenant_id == tenant_id,
+            CashOut.status.not_in(["closed", "cancelled"]),
         )
         result_cash_outs = await self.db.execute(stmt_cash_outs)
         return {to_date(row.month): row.total_amount for row in result_cash_outs}

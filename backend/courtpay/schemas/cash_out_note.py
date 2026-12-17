@@ -17,6 +17,7 @@ class NoteResponse(BaseModel):
     id: uuid.UUID
     cash_out_id: uuid.UUID
     author_member_id: uuid.UUID
+    author_name: str | None = None
     content: str
     attachment_url: str | None = None
     created_at: datetime

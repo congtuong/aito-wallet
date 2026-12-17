@@ -4,13 +4,9 @@ The MCP server owns the tool signature and docstring; the
 implementation lives in ``courtpay_mcp.tools.payment_tools``.
 """
 
-from courtpay_mcp.server import current_db
-from courtpay_mcp.tools._registration import mcp_tool
 from courtpay_mcp.tenant_context import get_member_id, get_tenant_id
 from courtpay_mcp.tools import payment_tools
-
-
-
+from courtpay_mcp.tools._registration import mcp_tool
 
 
 @mcp_tool
@@ -36,9 +32,9 @@ async def generate_bank_transfer_qr(transfer_id: str) -> dict:
 
     After generating: Payer pays via bank app, then call request_payment_review to signal payment sent.
     """
-    tenant_id = get_tenant_id()
-    async with current_db() as db:
-        return await payment_tools.generate_bank_transfer_qr(db, tenant_id, transfer_id)
+    return await payment_tools.generate_bank_transfer_qr(
+        get_tenant_id(), transfer_id, requester_member_id=get_member_id()
+    )
 
 
 @mcp_tool
@@ -56,10 +52,9 @@ async def request_payment_review(payment_id: str) -> dict:
 
     Next step: Receiver calls approve_payment_review or reject_payment_review.
     """
-    tenant_id = get_tenant_id()
-    member_id = get_member_id()
-    async with current_db() as db:
-        return await payment_tools.request_payment_review(db, tenant_id, payment_id, requester_member_id=member_id)
+    return await payment_tools.request_payment_review(
+        get_tenant_id(), payment_id, requester_member_id=get_member_id()
+    )
 
 
 @mcp_tool
@@ -77,10 +72,9 @@ async def approve_payment_review(payment_id: str) -> dict:
 
     After approval: Optionally call get_balance to show updated balances to both parties.
     """
-    tenant_id = get_tenant_id()
-    member_id = get_member_id()
-    async with current_db() as db:
-        return await payment_tools.approve_payment_review(db, tenant_id, payment_id, requester_member_id=member_id)
+    return await payment_tools.approve_payment_review(
+        get_tenant_id(), payment_id, requester_member_id=get_member_id()
+    )
 
 
 @mcp_tool
@@ -98,7 +92,6 @@ async def reject_payment_review(payment_id: str) -> dict:
 
     After rejection: Suggest using add_note to discuss the issue on the related expense.
     """
-    tenant_id = get_tenant_id()
-    member_id = get_member_id()
-    async with current_db() as db:
-        return await payment_tools.reject_payment_review(db, tenant_id, payment_id, requester_member_id=member_id)
+    return await payment_tools.reject_payment_review(
+        get_tenant_id(), payment_id, requester_member_id=get_member_id()
+    )

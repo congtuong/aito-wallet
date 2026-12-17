@@ -101,14 +101,10 @@ services:
     env_file: .env
     environment:
       - MCP_API_KEY=${MCP_API_KEY}
-      - JWT_SECRET=${JWT_SECRET}
       - BACKEND_URL=http://backend:8000
       # Service credential the MCP server presents when it calls the
       # backend API directly (phase 02 of the domain consolidation).
       - SERVICE_API_KEY=${SERVICE_API_KEY}
-    depends_on:
-      db:
-        condition: service_healthy
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8002/health')"]
       interval: 10s

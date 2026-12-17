@@ -4,11 +4,13 @@
 
 - Starlette app wrapping FastMCP; `courtpay_mcp/main.py` mounts the
   streamable-HTTP transport at `/mcp`, `/health`, and the API-key middleware.
-- **Isolation is the security boundary**: the server shares the database
-  schema, not backend code. A prompt-injected agent can only do what a tool
-  implements.
-- Tenant/member context comes from middleware-validated headers/JWT, never from
-  a tool argument. A tenant/member pair is accepted only after a DB lookup.
+- **MCP is a pure HTTP adapter**: it holds no ORM, no schema and no business
+  rules. Every tool calls the backend API through `courtpay_mcp/backend.py`
+  (service key + caller tenant/member headers); the backend re-validates the
+  acting member and owns authorization, ledger writes and notifications.
+- Tenant/member context comes from middleware headers (`X-Tenant-Id`,
+  `X-Member-Id`), never from a tool argument. The middleware validates the
+  MCP API key and publishes the headers into contextvars.
 - Tools live in `courtpay_mcp/tools/`: `_register_<domain>.py` holds the
   signature/docstring the model sees; `<domain>_tools.py` the implementation.
   Domains: activity, event, expense, member, note, notification, payment,
@@ -16,11 +18,12 @@
 - **Tool envelope is `{"success", "message", "data"}`** — not the REST
   `{ok,data}`. Prompts, interception and MCP tests read `success`; do not
   rename it. `validate_cash_out` is the documented flat-report exception.
-- A `ValueError` raised inside a tool is returned by the MCP SDK as a JSON-RPC
-  result with `isError=true` over HTTP 200.
-- Mutations are authorized (creator, party, admin/owner) and balances are
-  recomputed after any financial write. Money is integer VND.
-- No outbound network calls: QR payloads are built locally.
+- A domain `ValueError` / backend failure is wrapped into the failure
+  envelope `{success: false, message}` by `failure_envelope`.
+- Mutations are authorized by the backend (creator, party, admin/owner) and
+  balances are recomputed by backend services. Money is integer VND.
+- Bank QR payloads are built locally; the only outbound network calls go to
+  the configured backend URL.
 
 ## Agents service (`agents/`)
 

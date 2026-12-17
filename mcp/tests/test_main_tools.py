@@ -1,449 +1,96 @@
-"""Tests for public MCP cash-out validation tools."""
-
 import json
-import uuid
-from contextlib import asynccontextmanager
-from unittest.mock import patch
 
+import httpx
 import pytest
-from sqlalchemy import select
 
-from courtpay_mcp.tenant_context import tenant_id_var
-from tests.conftest import make_db_override
+from courtpay_mcp import main
+from tests.conftest import ACTOR, ROOT
 
-
-@pytest.mark.asyncio
-async def test_validate_cash_out_public_tool_returns_structured_result(db_session):
-    from courtpay_mcp.main import validate_cash_out
-    from courtpay_mcp.models.tenant import Tenant
-    from courtpay_mcp.models.tenant_member import TenantMember
-
-    tenant = Tenant(name="Test Court", invite_code="TEST123")
-    db_session.add(tenant)
-    await db_session.flush()
-
-    alice = TenantMember(tenant_id=tenant.id, name="Alice", balance=0)
-    bob = TenantMember(tenant_id=tenant.id, name="Bob", balance=0)
-    db_session.add_all([alice, bob])
-    await db_session.flush()
-
-    token = tenant_id_var.set(str(tenant.id))
-    try:
-        with patch("courtpay_mcp.main.get_db", make_db_override(db_session)):
-            result = await validate_cash_out(
-                created_by_name="Alice",
-                paid_by_name="Alice",
-                category="booking",
-                split_type="equal",
-                participant_names=["Alice", "Bob", "Gina"],
-                line_items=[
-                    {
-                        "description": "Court",
-                        "quantity": 1,
-                        "unit_price": 180000,
-                        "participant_names": ["Alice", "Bob", "Gina"],
-                    }
-                ],
-            )
-    finally:
-        tenant_id_var.reset(token)
-
-    assert result["ok"] is False
-    assert result["missing_members"] == ["Gina"]
-    assert result["computed_total"] == 180000
+EXPECTED_TOOLS = set("""
+    get_activity_log
+    create_event list_events event_vote event_close_voting event_convert get_or_create_share_token
+    create_expense create_multi_line_expense validate_cash_out list_expenses close_expense
+    approve_expense reject_expense update_expense_payer get_expense_detail update_expense
+    cancel_expense reopen_expense delete_expense
+    list_members get_balance add_member update_member remove_member
+    list_notes add_note delete_note
+    list_notifications mark_notification_read mark_all_notifications_read
+    generate_bank_transfer_qr request_payment_review approve_payment_review reject_payment_review
+    list_recurring create_recurring update_recurring toggle_recurring delete_recurring execute_recurring
+    get_summary get_monthly_report
+    get_my_debts_by_creditor settle_all_debts
+    confirm_settlement cancel_settlement list_settlements get_pairwise_debts bulk_create_net_settlements
+    create_transfer update_transfer list_transfers delete_transfer get_open_transfers_by_status
+""".split())
 
 
-@pytest.mark.asyncio
-async def test_create_recurring_public_tool_supports_discount_amount(db_session):
-    from courtpay_mcp.main import create_recurring
-    from courtpay_mcp.models.recurring_cash_out import RecurringCashOut
-    from courtpay_mcp.models.tenant import Tenant
-    from courtpay_mcp.models.tenant_member import TenantMember
+@pytest.fixture
+async def client():
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=main.app), base_url="http://127.0.0.1:8002"
+    ) as client:
+        yield client
 
-    tenant = Tenant(name="Test Court", invite_code="TEST124")
-    db_session.add(tenant)
-    await db_session.flush()
 
-    alice = TenantMember(tenant_id=tenant.id, name="Alice", balance=0)
-    bob = TenantMember(tenant_id=tenant.id, name="Bob", balance=0)
-    db_session.add_all([alice, bob])
-    await db_session.flush()
+async def test_public_health(client):
+    response = await client.get("/health")
+    assert response.status_code == 200
+    assert response.json() == {"status": "healthy", "service": "badminton-mcp"}
 
-    token = tenant_id_var.set(str(tenant.id))
-    from courtpay_mcp.tenant_context import member_id_var
 
-    m_token = member_id_var.set(str(alice.id))
-    try:
-        with patch("courtpay_mcp.main.get_db", make_db_override(db_session)):
-            result = await create_recurring(
-                created_by_name="Alice",
-                paid_by_name="Alice",
-                title="Weekly court",
-                category="booking",
-                total_amount=120000,
-                cron_pattern="weekly:mon",
-                participant_names=["Alice", "Bob"],
-                discount_amount=10000,
-            )
-    finally:
-        member_id_var.reset(m_token)
-        tenant_id_var.reset(token)
+@pytest.mark.parametrize("auth", [{}, {"X-MCP-API-Key": "wrong"}])
+async def test_unauthenticated_request_stops_before_session(client, auth):
+    response = await client.post("/mcp", headers=auth, json={})
+    assert response.status_code == 401
+    assert response.json() == {"error": "Unauthorized"}
 
-    assert result["success"] is True
-    assert result["data"]["discount_amount"] == 10000
 
-    recurring = (
-        await db_session.execute(
-            select(RecurringCashOut).where(
-                RecurringCashOut.id == uuid.UUID(result["data"]["id"])
-            )
+async def test_streamable_catalogue_and_scoped_tool_calls(client, headers, expect):
+    client.headers.update(headers)
+    client.headers["Accept"] = "application/json, text/event-stream"
+
+    async def rpc(request_id, method, params):
+        response = await client.post(
+            "/mcp", json={"jsonrpc": "2.0", "id": request_id, "method": method, "params": params}
         )
-    ).scalar_one()
-    assert recurring.discount_amount == 10000
-    assert json.loads(recurring.line_items)[0]["unit_price"] == 130000
+        assert response.status_code == 200, response.text
+        message = response.json()
+        assert message["id"] == request_id and "result" in message, message
+        if method == "initialize":
+            client.headers["Mcp-Session-Id"] = response.headers["Mcp-Session-Id"]
+            client.headers["MCP-Protocol-Version"] = message["result"]["protocolVersion"]
+        return message["result"]
+
+    async with main.app.router.lifespan_context(main.app):
+        info = await rpc(1, "initialize", {
+            "protocolVersion": "2025-11-25",
+            "capabilities": {},
+            "clientInfo": {"name": "test-client", "version": "1"},
+        })
+        assert info["serverInfo"]["name"] == "badminton-tools"
+        ready = await client.post("/mcp", json={"jsonrpc": "2.0", "method": "notifications/initialized"})
+        assert ready.status_code == 202
+
+        tools = (await rpc(2, "tools/list", {}))["tools"]
+        assert {tool["name"] for tool in tools} == EXPECTED_TOOLS
+        for tool in tools:
+            assert "tenant_id" not in tool["inputSchema"]["properties"]
+
+        expect("GET", f"{ROOT}/members/{ACTOR}", {"id": ACTOR, "name": "An", "balance": -5000})
+        call = {"name": "get_balance", "arguments": {}}
+        result = await rpc(3, "tools/call", call)
+        balance = json.loads(result["content"][0]["text"])
+        assert balance["success"] is True
+        assert balance["data"] == {"id": ACTOR, "name": "An", "balance": -5000}
+
+        expect("GET", f"{ROOT}/members/{ACTOR}", httpx.Response(403, json={"detail": "Archived"}))
+        failed = await rpc(4, "tools/call", call)
+        assert not failed.get("isError")
+        assert json.loads(failed["content"][0]["text"]) == {
+            "success": False, "message": "Archived", "data": None,
+        }
 
 
-@pytest.mark.asyncio
-async def test_create_recurring_public_tool_rejects_discount_above_total(db_session):
-    from courtpay_mcp.main import create_recurring
-    from courtpay_mcp.models.tenant import Tenant
-    from courtpay_mcp.models.tenant_member import TenantMember
-
-    tenant = Tenant(name="Test Court", invite_code="TEST127")
-    db_session.add(tenant)
-    await db_session.flush()
-
-    alice = TenantMember(tenant_id=tenant.id, name="Alice", balance=0)
-    db_session.add(alice)
-    await db_session.flush()
-
-    token = tenant_id_var.set(str(tenant.id))
-    from courtpay_mcp.tenant_context import member_id_var
-
-    m_token = member_id_var.set(str(alice.id))
-    try:
-        with patch("courtpay_mcp.main.get_db", make_db_override(db_session)):
-            result = await create_recurring(
-                created_by_name="Alice",
-                paid_by_name="Alice",
-                title="Weekly court",
-                category="booking",
-                total_amount=120000,
-                cron_pattern="weekly:mon",
-                discount_amount=130000,
-            )
-        assert result["success"] is False
-        assert "discount_amount cannot exceed total_amount" in result["message"]
-    finally:
-        member_id_var.reset(m_token)
-        tenant_id_var.reset(token)
-
-
-@pytest.mark.asyncio
-async def test_execute_recurring_public_tool_applies_discounts_once(db_session):
-    from courtpay_mcp.main import execute_recurring
-    from courtpay_mcp.models.cash_out import CashOut, CashOutLineItem, CashOutLineSplit
-    from courtpay_mcp.models.recurring_cash_out import RecurringCashOut
-    from courtpay_mcp.models.tenant import Tenant
-    from courtpay_mcp.models.tenant_member import TenantMember
-
-    tenant = Tenant(name="Test Court", invite_code="TEST125")
-    db_session.add(tenant)
-    await db_session.flush()
-
-    alice = TenantMember(tenant_id=tenant.id, name="Alice", balance=0)
-    bob = TenantMember(tenant_id=tenant.id, name="Bob", balance=0)
-    db_session.add_all([alice, bob])
-    await db_session.flush()
-
-    recurring = RecurringCashOut(
-        tenant_id=tenant.id,
-        created_by=alice.id,
-        paid_by=alice.id,
-        title="Weekly court",
-        category="booking",
-        total_amount=100000,
-        discount_amount=10000,
-        line_items=json.dumps(
-            [
-                {
-                    "description": "Court",
-                    "quantity": 1,
-                    "unit_price": 120000,
-                    "discount_amount": 20000,
-                    "split_type": "equal",
-                    "participant_names": ["Alice", "Bob"],
-                }
-            ]
-        ),
-        cron_pattern="weekly:mon",
-        is_active=True,
-    )
-    db_session.add(recurring)
-    await db_session.flush()
-
-    token = tenant_id_var.set(str(tenant.id))
-    from courtpay_mcp.tenant_context import member_id_var
-
-    m_token = member_id_var.set(str(alice.id))
-    try:
-        with patch("courtpay_mcp.main.get_db", make_db_override(db_session)):
-            result = await execute_recurring(recurring_id=str(recurring.id))
-    finally:
-        member_id_var.reset(m_token)
-        tenant_id_var.reset(token)
-
-    assert result["success"] is True
-    assert result["data"]["total_amount"] == 90000
-
-    cash_out = (
-        await db_session.execute(
-            select(CashOut).where(
-                CashOut.id == uuid.UUID(result["data"]["cash_out_id"])
-            )
-        )
-    ).scalar_one()
-    assert cash_out.total_amount == 90000
-    assert cash_out.discount_amount == 10000
-
-    line_item = (
-        await db_session.execute(
-            select(CashOutLineItem).where(CashOutLineItem.cash_out_id == cash_out.id)
-        )
-    ).scalar_one()
-    assert line_item.amount == 100000
-    assert line_item.discount_amount == 20000
-
-    splits = list(
-        (
-            await db_session.execute(
-                select(CashOutLineSplit).where(
-                    CashOutLineSplit.cash_out_line_item_id == line_item.id
-                )
-            )
-        ).scalars()
-    )
-    assert sum(split.share_amount for split in splits) == 90000
-    assert sorted(split.share_amount for split in splits) == [45000, 45000]
-
-
-@pytest.mark.asyncio
-async def test_execute_recurring_public_tool_round_trips_default_discount_template(
-    db_session,
-):
-    from courtpay_mcp.main import create_recurring, execute_recurring
-    from courtpay_mcp.models.cash_out import CashOut
-    from courtpay_mcp.models.tenant import Tenant
-    from courtpay_mcp.models.tenant_member import TenantMember
-
-    tenant = Tenant(name="Test Court", invite_code="TEST126")
-    db_session.add(tenant)
-    await db_session.flush()
-
-    alice = TenantMember(tenant_id=tenant.id, name="Alice", balance=0)
-    bob = TenantMember(tenant_id=tenant.id, name="Bob", balance=0)
-    db_session.add_all([alice, bob])
-    await db_session.flush()
-
-    token = tenant_id_var.set(str(tenant.id))
-    from courtpay_mcp.tenant_context import member_id_var
-
-    m_token = member_id_var.set(str(alice.id))
-    try:
-        with patch("courtpay_mcp.main.get_db", make_db_override(db_session)):
-            created = await create_recurring(
-                created_by_name="Alice",
-                paid_by_name="Alice",
-                title="Weekly court",
-                category="booking",
-                total_amount=120000,
-                cron_pattern="weekly:mon",
-                participant_names=["Alice", "Bob"],
-                discount_amount=10000,
-            )
-            executed = await execute_recurring(recurring_id=created["data"]["id"])
-    finally:
-        member_id_var.reset(m_token)
-        tenant_id_var.reset(token)
-
-    assert created["success"] is True
-    assert executed["success"] is True
-    assert executed["data"]["total_amount"] == 120000
-
-    cash_out = (
-        await db_session.execute(
-            select(CashOut).where(
-                CashOut.id == uuid.UUID(executed["data"]["cash_out_id"])
-            )
-        )
-    ).scalar_one()
-    assert cash_out.total_amount == 120000
-    assert cash_out.discount_amount == 10000
-
-
-@pytest.mark.asyncio
-async def test_create_transfer_via_mcp_tool(db_session):
-    from courtpay_mcp.main import create_transfer
-    from courtpay_mcp.models.tenant import Tenant
-    from courtpay_mcp.models.tenant_member import TenantMember
-    from courtpay_mcp.models.transfer import Transfer
-    from courtpay_mcp.tenant_context import member_id_var
-
-    tenant = Tenant(name="Test Court", invite_code="TEST999")
-    db_session.add(tenant)
-    await db_session.flush()
-
-    alice = TenantMember(tenant_id=tenant.id, name="Alice", balance=0)
-    bob = TenantMember(tenant_id=tenant.id, name="Bob", balance=0)
-    db_session.add_all([alice, bob])
-    await db_session.flush()
-
-    # Give Alice some money
-    db_session.add(
-        Transfer(
-            tenant_id=tenant.id,
-            from_member_id=None,
-            to_member_id=alice.id,
-            amount=100000,
-            status="completed",
-            source="manual",
-            created_by=alice.id,
-        )
-    )
-    await db_session.flush()
-
-    from courtpay_mcp.services.balance import recalculate
-
-    await recalculate(db_session, alice.id)
-
-    tenant_token = tenant_id_var.set(str(tenant.id))
-
-    # 1. Test unauthorized caller (Bob trying to transfer money from Alice)
-    member_token = member_id_var.set(str(bob.id))
-    try:
-        with patch("courtpay_mcp.main.get_db", make_db_override(db_session)):
-            result = await create_transfer(
-                from_name="Alice",
-                to_name="Bob",
-                amount=40000,
-                description="Lend",
-            )
-        assert result["success"] is False
-        assert "Access denied: only the sender or admins" in result["message"]
-    finally:
-        member_id_var.reset(member_token)
-
-    # 2. Test authorized caller (Alice transferring money from Alice)
-    member_token = member_id_var.set(str(alice.id))
-    try:
-        with patch("courtpay_mcp.main.get_db", make_db_override(db_session)):
-            result = await create_transfer(
-                from_name="Alice",
-                to_name="Bob",
-                amount=40000,
-                description="Lend",
-            )
-    finally:
-        member_id_var.reset(member_token)
-        tenant_id_var.reset(tenant_token)
-
-    assert result["success"] is True
-    assert result["data"]["amount"] == 40000
-    assert result["data"]["from_name"] == "Alice"
-    assert result["data"]["to_name"] == "Bob"
-
-
-@pytest.mark.asyncio
-async def test_update_transfer_via_mcp_tool(db_session):
-    from courtpay_mcp.main import update_transfer
-    from courtpay_mcp.models.tenant import Tenant
-    from courtpay_mcp.models.tenant_member import TenantMember
-    from courtpay_mcp.models.transfer import Transfer
-    from courtpay_mcp.tenant_context import member_id_var
-
-    tenant = Tenant(name="Test Court", invite_code="TEST777")
-    db_session.add(tenant)
-    await db_session.flush()
-
-    alice = TenantMember(tenant_id=tenant.id, name="Alice", balance=0)
-    bob = TenantMember(tenant_id=tenant.id, name="Bob", balance=0)
-    charlie = TenantMember(tenant_id=tenant.id, name="Charlie", balance=0)
-    dana = TenantMember(tenant_id=tenant.id, name="Dana", role="owner", balance=0)
-    db_session.add_all([alice, bob, charlie, dana])
-    await db_session.flush()
-
-    # Create a manual transfer from Alice to Bob
-    t = Transfer(
-        tenant_id=tenant.id,
-        from_member_id=alice.id,
-        to_member_id=bob.id,
-        amount=10000,
-        status="pending",
-        source="manual",
-        created_by=alice.id,
-    )
-    db_session.add(t)
-    await db_session.flush()
-
-    tenant_token = tenant_id_var.set(str(tenant.id))
-
-    # 1. Test unauthorized caller (Charlie, an unrelated member, trying to update)
-    member_token = member_id_var.set(str(charlie.id))
-    try:
-        with patch("courtpay_mcp.main.get_db", make_db_override(db_session)):
-            result = await update_transfer(
-                transfer_id=str(t.id),
-                amount=15000,
-                status="completed",
-            )
-        assert result["success"] is False
-        assert "only the sender, receiver, or admins/owners" in result["message"]
-    finally:
-        member_id_var.reset(member_token)
-
-    # 2. The debtor may edit the description, but not the amount or the status.
-    member_token = member_id_var.set(str(alice.id))
-    try:
-        with patch("courtpay_mcp.main.get_db", make_db_override(db_session)):
-            result = await update_transfer(
-                transfer_id=str(t.id),
-                description="Updated lend",
-            )
-            assert result["success"] is True
-            assert result["data"]["description"] == "Updated lend"
-
-            change_result = await update_transfer(transfer_id=str(t.id), amount=15000)
-            assert change_result["success"] is False
-            assert "only admins/owners can change" in change_result["message"]
-
-            approve_result = await update_transfer(
-                transfer_id=str(t.id), status="completed"
-            )
-            assert approve_result["success"] is False
-            assert "only the receiver can approve" in approve_result["message"]
-    finally:
-        member_id_var.reset(member_token)
-
-    # 3. An owner may change the amount and force the settlement.
-    member_token = member_id_var.set(str(dana.id))
-    try:
-        with patch("courtpay_mcp.main.get_db", make_db_override(db_session)):
-            result = await update_transfer(
-                transfer_id=str(t.id),
-                amount=15000,
-                status="completed",
-            )
-    finally:
-        member_id_var.reset(member_token)
-        tenant_id_var.reset(tenant_token)
-
-    assert result["success"] is True
-    assert result["data"]["amount"] == 15000
-    assert result["data"]["status"] == "completed"
-    assert result["data"]["description"] == "Updated lend"
-    assert result["data"]["status"] == "completed"
-
-    # Confirm database state was updated
-    await db_session.refresh(t)
-    assert t.amount == 15000
-    assert t.status == "completed"
+async def test_missing_context_is_not_a_domain_failure():
+    with pytest.raises(RuntimeError, match="tenant_id"):
+        await main.list_members()

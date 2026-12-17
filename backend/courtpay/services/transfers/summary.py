@@ -59,6 +59,9 @@ class TransferSummaryMixin:
         my_remaining, my_credit, my_balance = await self._fetch_member_totals(
             tenant_id, member_id, statuses
         )
+        status_counts, status_amounts = await self._fetch_status_breakdown(
+            tenant_id, statuses
+        )
 
         summary = {
             "total_pending_amount": total_remaining,
@@ -66,6 +69,12 @@ class TransferSummaryMixin:
             "pending_count": pending_count,
             "progressing_count": progressing_count,
             "partially_paid_count": partially_paid_count,
+            "pending_transfer_count": status_counts.get("pending", 0),
+            "pending_transfer_amount": status_amounts.get("pending", 0),
+            "progressing_transfer_count": status_counts.get("progressing", 0),
+            "progressing_transfer_amount": status_amounts.get("progressing", 0),
+            "partially_paid_transfer_count": status_counts.get("partially_paid", 0),
+            "partially_paid_transfer_amount": status_amounts.get("partially_paid", 0),
             "my_pending_amount": my_remaining,
             "my_remaining_amount": my_remaining,
             "my_credit": my_credit,
@@ -126,6 +135,29 @@ class TransferSummaryMixin:
 
         return total_remaining, pending_count, partially_paid_count, progressing_count
 
+    async def _fetch_status_breakdown(
+        self,
+        tenant_id: uuid.UUID,
+        statuses: list[str],
+    ) -> tuple[dict[str, int], dict[str, int]]:
+        """Count and remaining amount per open transfer status."""
+        stmt = (
+            select(
+                Transfer.status,
+                func.count(),
+                func.coalesce(func.sum(Transfer.amount - Transfer.paid_amount), 0),
+            )
+            .where(
+                Transfer.tenant_id == tenant_id,
+                Transfer.status.in_(statuses),
+            )
+            .group_by(Transfer.status)
+        )
+        rows = (await self.session.execute(stmt)).all()
+        counts = {str(row[0]): int(row[1]) for row in rows}
+        amounts = {str(row[0]): int(row[2]) for row in rows}
+        return counts, amounts
+
     async def _fetch_member_totals(
         self,
         tenant_id: uuid.UUID,
@@ -160,6 +192,9 @@ class TransferSummaryMixin:
         search: str | None = None,
         member_id: uuid.UUID | None = None,
         exclude_status: list[str] | None = None,
+        from_member_id: uuid.UUID | None = None,
+        to_member_id: uuid.UUID | None = None,
+        cash_out_id: uuid.UUID | None = None,
     ) -> tuple[list[Transfer], int]:
         """
         List transfers for a tenant.
@@ -185,6 +220,12 @@ class TransferSummaryMixin:
             stmt = stmt.where(Transfer.status == status)
         if exclude_status:
             stmt = stmt.where(Transfer.status.not_in(exclude_status))
+        if from_member_id:
+            stmt = stmt.where(Transfer.from_member_id == from_member_id)
+        if to_member_id:
+            stmt = stmt.where(Transfer.to_member_id == to_member_id)
+        if cash_out_id:
+            stmt = stmt.where(Transfer.cash_out_id == cash_out_id)
         if search:
             Sender = aliased(TenantMember)
             Receiver = aliased(TenantMember)
@@ -216,6 +257,9 @@ class TransferSummaryMixin:
         status: str | None = None,
         search: str | None = None,
         exclude_status: list[str] | None = None,
+        from_member_id: uuid.UUID | None = None,
+        to_member_id: uuid.UUID | None = None,
+        cash_out_id: uuid.UUID | None = None,
     ) -> tuple[list[Transfer], int]:
         """List transfers where the member is either sender or receiver."""
         return await self.list(
@@ -226,6 +270,9 @@ class TransferSummaryMixin:
             search=search,
             member_id=member_id,
             exclude_status=exclude_status,
+            from_member_id=from_member_id,
+            to_member_id=to_member_id,
+            cash_out_id=cash_out_id,
         )
 
     async def list_member_history(

@@ -64,6 +64,9 @@ class BankTransferQRResponse(BaseModel):
     bank_bin: str
     bank_account_number: str
     bank_account_name: str
+    bank_name: str | None = None
+    from_member_name: str | None = None
+    to_member_name: str | None = None
     # Short bank code for the VietQR app launcher (`vcb`, `mb`); None when
     # the BIN is not in the bank list.
     bank_code: str | None = None

@@ -28,6 +28,7 @@ class CashOutLifecycleMixin:
         line_items_data: list[dict],
         notes: str | None = None,
         discount_amount: int = 0,
+        total_amount: int | None = None,
     ) -> CashOut:
         """Create a new cash out with line items and per-line equal splits."""
         if not line_items_data:
@@ -40,7 +41,15 @@ class CashOutLifecycleMixin:
         all_member_ids = self._collect_member_ids(paid_by, processed_items)
 
         await self._validate_tenant_members(tenant_id, all_member_ids)
-        total_amount = self._calculate_cash_out_total(processed_items, discount_amount)
+        computed_total = self._calculate_cash_out_total(
+            processed_items, discount_amount
+        )
+        confirmed_total_error = self._confirmed_total_error(
+            computed_total, total_amount
+        )
+        if confirmed_total_error is not None:
+            raise ValueError(confirmed_total_error)
+        total_amount = computed_total
         effective_title = title or processed_items[0]["description"]
         line_shares_list = self._compute_line_shares_list(
             processed_items, discount_amount
@@ -109,6 +118,7 @@ class CashOutLifecycleMixin:
         paid_by: uuid.UUID,
         line_items_data: list[dict],
         discount_amount: int = 0,
+        total_amount: int | None = None,
     ) -> dict:
         """Dry-run a cash-out draft. Writes nothing.
 
@@ -143,6 +153,12 @@ class CashOutLifecycleMixin:
             if prepared
             else 0
         )
+        if prepared and len(prepared) == len(line_items_data):
+            confirmed_total_error = self._confirmed_total_error(
+                computed_total, total_amount
+            )
+            if confirmed_total_error is not None:
+                errors.append(confirmed_total_error)
 
         # Only report shares when every line item was usable — a partial
         # split would read as a complete one.

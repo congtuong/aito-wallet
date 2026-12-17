@@ -333,7 +333,7 @@ def _pre_check_create_expense(args: dict) -> dict | None:
     return None
 
 
-# Keep in sync with backend/courtpay/shared/money.py and courtpay_mcp/money.py.
+# Keep in sync with backend/courtpay/shared/money.py.
 QUANTITY_STEP = Decimal("0.001")
 MAX_LINE_QUANTITY = 100_000
 

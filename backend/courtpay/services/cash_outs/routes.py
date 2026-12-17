@@ -63,6 +63,7 @@ async def create_cash_out(
             line_items_data=[item.model_dump() for item in data.line_items],
             notes=data.notes,
             discount_amount=data.discount_amount,
+            total_amount=data.total_amount,
         )
         return CashOutResponse.model_validate(cash_out)
     except ValueError as e:
@@ -75,7 +76,10 @@ async def list_cash_outs(
     current_member: Annotated[TenantMember, Depends(get_tenant_member)],
     params: Annotated[PaginationParams, Depends()],
     status: str | None = None,
+    exclude_status: str | None = None,
     category: str | None = None,
+    paid_by: uuid.UUID | None = None,
+    title_search: str | None = None,
     session: AsyncSession = Depends(get_db, scope="function"),
 ):
     """List cash outs with optional filters.
@@ -83,12 +87,17 @@ async def list_cash_outs(
     Admin/owner/tenant_admin see the whole tenant. Everyone else sees only
     expenses they created, paid for, or participate in.
     """
+    from courtpay.shared.query import split_statuses
+
     service = _service(session)
     staff_view = is_staff(current_member.role)
     items, total = await service.list(
         tenant_id=tenant_id,
         status=status,
+        exclude_status=split_statuses(exclude_status),
         category=category,
+        paid_by=paid_by,
+        title_search=title_search,
         member_id=None if staff_view else current_member.id,
         page=params.page,
         page_size=params.page_size,
@@ -119,6 +128,7 @@ async def validate_cash_out(
         paid_by=data.paid_by,
         line_items_data=[item.model_dump() for item in data.line_items],
         discount_amount=data.discount_amount,
+        total_amount=data.total_amount,
     )
     return CashOutValidateResponse(**result)
 

@@ -1,84 +1,63 @@
-"""MCP tools for notification management."""
+"""MCP tools for the authenticated member's tenant notifications."""
 
-import uuid
+from uuid import UUID
 
-from sqlalchemy.ext.asyncio import AsyncSession
-
-from courtpay_mcp.repositories.notification_repo import NotificationRepo
+from courtpay_mcp import backend
 from courtpay_mcp.tools._response import ok
 
 
 async def list_notifications(
-    db: AsyncSession,
     tenant_id: str,
     member_id: str,
     unread_only: bool = False,
     type: str | None = None,
 ) -> dict:
-    """List notifications for the current authenticated member."""
-    repo = NotificationRepo(db)
-    tenant_uuid = uuid.UUID(tenant_id)
-    member_uuid = uuid.UUID(member_id)
-
-    notifications = await repo.list_by_member(
-        tenant_uuid, member_uuid, unread_only=unread_only, type=type,
+    """List the member's notifications, newest first."""
+    notifications = await backend.paginate(
+        f"/api/notifications/{tenant_id}",
+        params={"unread_only": unread_only, "type": type},
+        tenant_id=tenant_id,
+        member_id=member_id,
     )
-
     items = [
         {
-            "id": str(n.id),
-            "title": n.title,
-            "message": n.message,
-            "type": n.type,
-            "is_read": n.is_read,
-            "actions": n.notif_metadata.get("actions", []) if n.notif_metadata and "actions" in n.notif_metadata else [],
+            "id": row["id"],
+            "title": row["title"],
+            "message": row.get("message"),
+            "type": row["type"],
+            "is_read": row["is_read"],
+            "actions": (row.get("notif_metadata") or {}).get("actions", []),
         }
-        for n in notifications
+        for row in notifications
     ]
-
-    return ok(
-        f"{len(items)} notification(s) found",
-        {"notifications": items},
-    )
+    return ok(f"{len(items)} notification(s) found", {"notifications": items})
 
 
 async def mark_notification_read(
-    db: AsyncSession,
-    tenant_id: str,
-    member_id: str,
-    notification_id: str,
+    tenant_id: str, member_id: str, notification_id: str
 ) -> dict:
     """Mark a notification as read for the authenticated member."""
-    repo = NotificationRepo(db)
-    notif_uuid = uuid.UUID(notification_id)
-    member_uuid = uuid.UUID(member_id)
-
-    notif = await repo.mark_read(notif_uuid, member_uuid)
-    if not notif:
+    result = await backend.request(
+        "PATCH",
+        f"/api/notifications/{tenant_id}/{UUID(notification_id)}/read",
+        tenant_id=tenant_id,
+        member_id=member_id,
+    )
+    if not result["success"]:
         raise ValueError("Notification not found.")
-
-    await db.commit()
-
     return ok(
-        f"Notification '{notif.title}' marked as read.",
+        "Notification marked as read.",
         {"notification_id": notification_id, "is_read": True},
     )
 
 
-async def mark_all_notifications_read(
-    db: AsyncSession,
-    tenant_id: str,
-    member_id: str,
-) -> dict:
+async def mark_all_notifications_read(tenant_id: str, member_id: str) -> dict:
     """Mark all notifications as read for the authenticated member."""
-    repo = NotificationRepo(db)
-    tenant_uuid = uuid.UUID(tenant_id)
-    member_uuid = uuid.UUID(member_id)
-
-    count = await repo.mark_all_read(tenant_uuid, member_uuid)
-    await db.commit()
-
-    return ok(
-        f"Marked {count} notification(s) as read.",
-        {"count": count},
+    result = await backend.request(
+        "POST",
+        f"/api/notifications/{tenant_id}/read-all",
+        tenant_id=tenant_id,
+        member_id=member_id,
     )
+    count = result["count"]
+    return ok(f"Marked {count} notification(s) as read.", {"count": count})

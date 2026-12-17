@@ -73,6 +73,18 @@ class NotesService:
         result = await self.session.execute(stmt)
         return list(result.scalars().all()), total_count
 
+    async def get_tenant_cash_out_id(
+        self, note_id: uuid.UUID, tenant_id: uuid.UUID
+    ) -> uuid.UUID | None:
+        """The expense id of a note inside *tenant_id*, or None."""
+        stmt = (
+            select(CashOut.id)
+            .join(CashOutNote, CashOutNote.cash_out_id == CashOut.id)
+            .where(CashOutNote.id == note_id, CashOut.tenant_id == tenant_id)
+        )
+        result = await self.session.execute(stmt)
+        return result.scalar_one_or_none()
+
     async def delete_note(
         self,
         note_id: uuid.UUID,

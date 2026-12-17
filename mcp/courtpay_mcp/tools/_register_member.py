@@ -4,13 +4,9 @@ The MCP server owns the tool signature and docstring; the
 implementation lives in ``courtpay_mcp.tools.member_tools``.
 """
 
-from courtpay_mcp.server import current_db
+from courtpay_mcp.tools import member_tools
 from courtpay_mcp.tools._registration import mcp_tool
 from courtpay_mcp.tenant_context import get_member_id, get_tenant_id
-from courtpay_mcp.tools import member_tools
-
-
-
 
 
 @mcp_tool
@@ -26,9 +22,7 @@ async def list_members(search: str | None = None) -> dict:
     Returns:
         Structured response with member list.
     """
-    tenant_id = get_tenant_id()
-    async with current_db() as db:
-        return await member_tools.list_members(db, tenant_id, search)
+    return await member_tools.list_members(get_tenant_id(), search)
 
 
 @mcp_tool
@@ -46,9 +40,7 @@ async def get_balance(name: str | None = None) -> dict:
         Structured dict: {success, message, data: {id, name, balance}}.
         Positive balance = owed money; negative = owes money.
     """
-    tenant_id = get_tenant_id()
-    async with current_db() as db:
-        return await member_tools.get_balance(db, tenant_id, name)
+    return await member_tools.get_balance(get_tenant_id(), name)
 
 
 @mcp_tool
@@ -71,12 +63,13 @@ async def add_member(
         Structured dict: {success, message, data: {id, name, balance, role}}.
         Returns fail envelope if name already exists.
     """
-    tenant_id = get_tenant_id()
-    member_id = get_member_id()
-    async with current_db() as db:
-        return await member_tools.add_member(
-            db, tenant_id, name, phone, email, requester_member_id=member_id
-        )
+    return await member_tools.add_member(
+        get_tenant_id(),
+        name,
+        phone,
+        email,
+        requester_member_id=get_member_id(),
+    )
 
 
 @mcp_tool
@@ -105,10 +98,14 @@ async def update_member(
         ValueError: If new name conflicts with existing member, member not found,
             or the role change is not allowed.
     """
-    tenant_id = get_tenant_id()
-    member_id = get_member_id()
-    async with current_db() as db:
-        return await member_tools.update_member(db, tenant_id, member_identifier, name, role, phone, requester_member_id=member_id)
+    return await member_tools.update_member(
+        get_tenant_id(),
+        member_identifier,
+        name,
+        role,
+        phone,
+        requester_member_id=get_member_id(),
+    )
 
 
 @mcp_tool
@@ -130,7 +127,8 @@ async def remove_member(member_identifier: str) -> dict:
     Raises:
         ValueError: If member is the owner or has pending transfers.
     """
-    tenant_id = get_tenant_id()
-    member_id = get_member_id()
-    async with current_db() as db:
-        return await member_tools.remove_member(db, tenant_id, member_identifier, requester_member_id=member_id)
+    return await member_tools.remove_member(
+        get_tenant_id(),
+        member_identifier,
+        requester_member_id=get_member_id(),
+    )

@@ -5,15 +5,19 @@ Start with
 
 ## Non-negotiables
 
-- The server shares the database schema, never backend code; `mcp/` does not
-  import `backend/`.
-- Tenant/member context comes from validated middleware context, never a tool
-  argument.
+- MCP is a pure HTTP adapter: no ORM, no schema, no SQLAlchemy/DB access;
+  `mcp/` calls the backend through `courtpay_mcp/backend.py` and never imports
+  `backend/`.
+- Tenant/member context comes from middleware-published `X-Tenant-Id` /
+  `X-Member-Id` headers, never a tool argument; the backend validates the
+  acting member on every call.
 - Tool envelope is `{"success", "message", "data"}`; do not rename `success`.
 - `_register_<domain>.py` defines the model-facing signature/docstring; the
   implementation lives in `<domain>_tools.py`.
-- Balances are recomputed after any financial write; money is integer VND.
-- No outbound network calls.
+- Authorization, ledger mutation and notifications are backend-owned; money is
+  integer VND.
+- The only outbound HTTP calls target the configured backend URL; bank QR
+  payloads are generated locally.
 
 ## Verify
 

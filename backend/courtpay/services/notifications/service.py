@@ -94,6 +94,7 @@ class NotificationService:
         unread_only: bool,
         page: int,
         page_size: int,
+        notification_type: str | None = None,
     ) -> tuple[list[Notification], int]:
         """List notifications for a single member within a tenant."""
         filters: dict = {"tenant_id": tenant_id, "member_id": member_id}
@@ -103,6 +104,12 @@ class NotificationService:
         )
         if unread_only:
             stmt = stmt.where(Notification.is_read.is_(False))
+        if notification_type:
+            stmt = stmt.where(Notification.type == notification_type)
+        stmt = stmt.order_by(
+            Notification.created_at.desc(),
+            Notification.id.desc(),
+        )
         return await self.repo.get_paginated(
             stmt=stmt, page=page, page_size=page_size, **filters
         )

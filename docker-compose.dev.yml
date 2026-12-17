@@ -94,11 +94,8 @@ services:
     env_file: .env
     environment:
       - MCP_API_KEY=${MCP_API_KEY}
-      - JWT_SECRET=${JWT_SECRET}
       - BACKEND_URL=http://backend:8000
-    depends_on:
-      db:
-        condition: service_healthy
+      - SERVICE_API_KEY=${SERVICE_API_KEY}
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8002/health')"]
       interval: 10s

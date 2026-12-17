@@ -9,6 +9,7 @@ from courtpay.models.tenant import Tenant
 from courtpay.models.tenant_member import TenantMember
 from courtpay.schemas.recurring import RecurringCashOutLineItemCreate
 from courtpay.services.recurring.service import (
+    RecurringPermissionDenied,
     RecurringService,
     _calculate_monthly_next_run,
 )
@@ -229,6 +230,50 @@ async def test_toggle_pause_resume(db_session):
     assert paused.is_active is False
     resumed = await service.toggle(tenant.id, recurring.id, member.id)
     assert resumed.is_active is True
+
+
+@pytest.mark.asyncio
+async def test_recurring_mutations_require_creator_or_staff(db_session):
+    tenant = Tenant(id=uuid.uuid4(), name="Auth Tenant", invite_code="auth123")
+    db_session.add(tenant)
+    await db_session.flush()
+    creator = TenantMember(
+        id=uuid.uuid4(), tenant_id=tenant.id, name="Creator", balance=0, role="member"
+    )
+    other = TenantMember(
+        id=uuid.uuid4(), tenant_id=tenant.id, name="Other", balance=0, role="member"
+    )
+    admin = TenantMember(
+        id=uuid.uuid4(), tenant_id=tenant.id, name="Admin", balance=0, role="admin"
+    )
+    db_session.add_all([creator, other, admin])
+    await db_session.flush()
+
+    service = RecurringService(db_session)
+    recurring = await service.create(
+        tenant_id=tenant.id,
+        created_by=creator.id,
+        paid_by=creator.id,
+        title="Weekly court",
+        category="booking",
+        line_items=[
+            _line_item(
+                description="Court",
+                quantity=1,
+                unit_price=120000,
+                participant_ids=[creator.id],
+            )
+        ],
+        cron_pattern="weekly:tue",
+    )
+
+    with pytest.raises(RecurringPermissionDenied):
+        await service.update(tenant.id, recurring.id, other.id, title="Hijacked")
+
+    updated = await service.update(tenant.id, recurring.id, creator.id, title="Mine")
+    assert updated.title == "Mine"
+    toggled = await service.toggle(tenant.id, recurring.id, admin.id)
+    assert toggled.is_active is False
 
 
 @pytest.mark.asyncio

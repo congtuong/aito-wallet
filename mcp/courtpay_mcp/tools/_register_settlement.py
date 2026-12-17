@@ -4,13 +4,9 @@ The MCP server owns the tool signature and docstring; the
 implementation lives in ``courtpay_mcp.tools.settlement_tools``.
 """
 
-from courtpay_mcp.server import current_db
-from courtpay_mcp.tools._registration import mcp_tool
-from courtpay_mcp.tenant_context import get_member_id, get_tenant_id
+from courtpay_mcp.tenant_context import get_tenant_id
 from courtpay_mcp.tools import settlement_tools
-
-
-
+from courtpay_mcp.tools._registration import mcp_tool
 
 
 @mcp_tool
@@ -29,9 +25,7 @@ async def get_my_debts_by_creditor() -> dict:
     Also see: settle_all_debts() to pay one creditor, get_pairwise_debts()
     for the whole group.
     """
-    tenant_id = get_tenant_id()
-    async with current_db() as db:
-        return await settlement_tools.get_my_debts_by_creditor(db, tenant_id)
+    return await settlement_tools.get_my_debts_by_creditor(get_tenant_id())
 
 
 @mcp_tool
@@ -61,9 +55,9 @@ async def settle_all_debts(
     Raises:
         ValueError: If creditor not found or no pending debts exist.
     """
-    tenant_id = get_tenant_id()
-    async with current_db() as db:
-        return await settlement_tools.settle_all_debts(db, tenant_id, to_member_identifier, bank_config_id)
+    return await settlement_tools.settle_all_debts(
+        get_tenant_id(), to_member_identifier, bank_config_id
+    )
 
 
 @mcp_tool
@@ -82,9 +76,7 @@ async def confirm_settlement(batch_id: str) -> dict:
 
     After confirmation: Call get_balance to show updated balances.
     """
-    tenant_id = get_tenant_id()
-    async with current_db() as db:
-        return await settlement_tools.confirm_settlement(db, tenant_id, batch_id)
+    return await settlement_tools.confirm_settlement(get_tenant_id(), batch_id)
 
 
 @mcp_tool
@@ -103,10 +95,7 @@ async def cancel_settlement(batch_id: str) -> dict:
     Raises:
         ValueError: If batch not found or not in 'pending' status.
     """
-    tenant_id = get_tenant_id()
-    member_id = get_member_id()
-    async with current_db() as db:
-        return await settlement_tools.cancel_settlement(db, tenant_id, batch_id, requester_member_id=member_id)
+    return await settlement_tools.cancel_settlement(get_tenant_id(), batch_id)
 
 
 @mcp_tool
@@ -122,9 +111,7 @@ async def list_settlements(
         Structured dict: {success, message, data: {settlements: [{id, from_member_name,
         to_member_name, total_amount, transfer_count, status, created_at, paid_at}]}}.
     """
-    tenant_id = get_tenant_id()
-    async with current_db() as db:
-        return await settlement_tools.list_settlements(db, tenant_id, status)
+    return await settlement_tools.list_settlements(get_tenant_id(), status)
 
 
 @mcp_tool
@@ -145,9 +132,7 @@ async def get_pairwise_debts() -> dict:
     creditor, get_open_transfers_by_status() for per-status open totals, and
     bulk_create_net_settlements() to turn these pairs into transfers (it writes).
     """
-    tenant_id = get_tenant_id()
-    async with current_db() as db:
-        return await settlement_tools.get_pairwise_debts(db, tenant_id)
+    return await settlement_tools.get_pairwise_debts(get_tenant_id())
 
 
 @mcp_tool
@@ -177,9 +162,6 @@ async def bulk_create_net_settlements(
     Raises:
         ValueError: If scope is invalid or requester lacks permissions.
     """
-    tenant_id = get_tenant_id()
-    member_id = get_member_id()
-    async with current_db() as db:
-        return await settlement_tools.bulk_create_net_settlements(
-            db, tenant_id, scope, bank_config_id, requester_member_id=member_id,
-        )
+    return await settlement_tools.bulk_create_net_settlements(
+        get_tenant_id(), scope, bank_config_id
+    )

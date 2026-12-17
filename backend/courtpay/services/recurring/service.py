@@ -24,6 +24,7 @@ from courtpay.services.cash_outs.split_normalization import (
 )
 from courtpay.shared.activity import log_activity
 from courtpay.shared.money import MAX_LINE_QUANTITY, line_subtotal, parse_quantity
+from courtpay.shared.roles import is_staff
 from courtpay.shared.time import now_utc
 
 
@@ -210,6 +211,10 @@ def _calculate_monthly_next_run(value: str, now: datetime) -> datetime:
     return next_run
 
 
+class RecurringPermissionDenied(ValueError):
+    """The actor may not manage this recurring cash out (HTTP 403)."""
+
+
 class RecurringService:
     """Service for managing recurring cash outs."""
 
@@ -286,6 +291,7 @@ class RecurringService:
         tenant_id: uuid.UUID,
         category: str | None = None,
         is_active: bool | None = None,
+        title_search: str | None = None,
         page: int = 1,
         page_size: int = 20,
     ) -> tuple[list[RecurringCashOut], int]:
@@ -296,6 +302,8 @@ class RecurringService:
             stmt = stmt.where(RecurringCashOut.category == category)
         if is_active is not None:
             stmt = stmt.where(RecurringCashOut.is_active == is_active)
+        if title_search:
+            stmt = stmt.where(RecurringCashOut.title.ilike(f"%{title_search}%"))
 
         # Get total count
         from sqlalchemy import func
@@ -345,6 +353,23 @@ class RecurringService:
         await self.session.commit()
         return success, failed
 
+    async def _require_creator_or_staff(
+        self, recurring: RecurringCashOut, actor_id: uuid.UUID | None
+    ) -> None:
+        """Allow the creator or an active staff member; system runs pass ``None``."""
+        if actor_id is None or recurring.created_by == actor_id:
+            return
+        actor = await self.session.get(TenantMember, actor_id)
+        if (
+            actor is None
+            or actor.tenant_id != recurring.tenant_id
+            or actor.archived_at is not None
+            or not is_staff(actor.role)
+        ):
+            raise RecurringPermissionDenied(
+                "Only the creator or an admin/owner can modify this recurring cash out"
+            )
+
     async def toggle(
         self, tenant_id: uuid.UUID, recurring_id: uuid.UUID, actor_id: uuid.UUID
     ) -> RecurringCashOut:
@@ -352,6 +377,7 @@ class RecurringService:
         recurring = await self.get(tenant_id, recurring_id)
         if not recurring:
             raise ValueError(f"Recurring cash out {recurring_id} not found")
+        await self._require_creator_or_staff(recurring, actor_id)
 
         recurring.is_active = not recurring.is_active
         await self.session.flush()
@@ -378,9 +404,14 @@ class RecurringService:
         recurring = await self.get(tenant_id, recurring_id)
         if not recurring:
             raise ValueError(f"Recurring cash out {recurring_id} not found")
+        await self._require_creator_or_staff(recurring, actor_id)
 
         self._apply_scalar_updates(recurring, kwargs)
         await self._apply_line_items(recurring, kwargs)
+        if kwargs.get("total_amount") is not None and not (
+            kwargs.get("line_items") is not None
+        ):
+            await self._apply_total_amount_update(recurring, kwargs["total_amount"])
         self._apply_cron_update(recurring, kwargs)
 
         await self.session.flush()
@@ -399,7 +430,9 @@ class RecurringService:
         """Copy the plain scalar fields present in ``kwargs`` onto the row."""
         _copy_present_fields(recurring, kwargs, ["title", "cron_pattern"])
         _copy_present_fields(
-            recurring, kwargs, ["paid_by", "category", "discount_amount"]
+            recurring,
+            kwargs,
+            ["paid_by", "category", "total_amount", "discount_amount"],
         )
 
     async def _apply_line_items(
@@ -415,10 +448,138 @@ class RecurringService:
                 kwargs["line_items"], recurring.discount_amount
             )
         elif "discount_amount" in kwargs and kwargs["discount_amount"] is not None:
+            items = await self._normalize_stored_items(
+                recurring,
+                json.loads(recurring.line_items),
+            )
             recurring.line_items, recurring.total_amount = self._serialize_line_items(
-                self._deserialize_line_items(recurring.line_items),
+                items,
                 recurring.discount_amount,
             )
+
+    async def _apply_total_amount_update(
+        self, recurring: RecurringCashOut, new_total: int
+    ) -> None:
+        """Rewrite stored line items so the template total equals ``new_total``."""
+        if new_total <= 0:
+            raise ValueError("Recurring cash out total_amount must be greater than 0")
+        items = await self._normalize_stored_items(
+            recurring, json.loads(recurring.line_items)
+        )
+        pre_discount = new_total + recurring.discount_amount
+        if pre_discount <= 0:
+            raise ValueError(
+                "Recurring cash out discount_amount cannot exceed the total"
+            )
+        if not items:
+            items = [
+                {
+                    "description": recurring.title,
+                    "quantity": 1,
+                    "unit_price": pre_discount,
+                    "discount_amount": 0,
+                    "split_type": "equal",
+                    "participant_ids": [
+                        str(member_id)
+                        for member_id in await self._fallback_participant_ids(recurring)
+                    ],
+                }
+            ]
+        if len(items) == 1:
+            item = dict(items[0])
+            line_discount = int(item.get("discount_amount", 0) or 0)
+            item["quantity"] = 1
+            item["unit_price"] = pre_discount + line_discount
+            items = [item]
+        else:
+            weights: list[int] = []
+            for item in items:
+                quantity = parse_quantity(item.get("quantity", 1))
+                subtotal = round(line_subtotal(quantity, int(item["unit_price"])))
+                weights.append(
+                    max(subtotal - int(item.get("discount_amount", 0) or 0), 0)
+                )
+            total_weight = sum(weights)
+            if total_weight <= 0:
+                weights = [1] * len(items)
+                total_weight = len(items)
+            if pre_discount < len(items):
+                raise ValueError(
+                    "total_amount is too small for the number of recurring line items"
+                )
+            allocated: list[int] = []
+            remaining = pre_discount
+            for index, weight in enumerate(weights):
+                if index == len(weights) - 1:
+                    target = remaining
+                else:
+                    target = pre_discount * weight // total_weight
+                    if target < 1:
+                        target = 1
+                    if target > remaining - (len(weights) - index - 1):
+                        target = remaining - (len(weights) - index - 1)
+                allocated.append(target)
+                remaining -= target
+            rewritten: list[dict] = []
+            for item, target in zip(items, allocated):
+                row = dict(item)
+                line_discount = int(row.get("discount_amount", 0) or 0)
+                row["quantity"] = 1
+                row["unit_price"] = target + line_discount
+                rewritten.append(row)
+            items = rewritten
+        recurring.line_items, recurring.total_amount = self._serialize_line_items(
+            items, recurring.discount_amount
+        )
+
+    async def _normalize_stored_items(
+        self, recurring: RecurringCashOut, items: list[dict]
+    ) -> list[dict]:
+        """Convert legacy name-based stored items to the canonical ID shape."""
+        if not any("participant_ids" not in item for item in items):
+            return [dict(item) for item in items]
+        stmt = select(TenantMember).where(
+            TenantMember.tenant_id == recurring.tenant_id,
+            TenantMember.archived_at.is_(None),
+        )
+        members = list((await self.session.execute(stmt)).scalars().all())
+        by_name = {member.name: str(member.id) for member in members}
+        active_ids = [str(member.id) for member in members]
+        fallback = [mid for mid in active_ids if mid != str(recurring.paid_by)]
+        if not fallback:
+            fallback = [str(recurring.paid_by)]
+        normalized: list[dict] = []
+        for item in items:
+            row = dict(item)
+            raw_names = row.pop("participant_names", None)
+            if "participant_ids" in row and row["participant_ids"]:
+                ids = [str(pid) for pid in row["participant_ids"]]
+            else:
+                names = raw_names or []
+                ids = [by_name[name] for name in names if name in by_name]
+                if not ids:
+                    ids = list(fallback)
+            row["participant_ids"] = ids
+            if raw_names:
+                row["participant_names"] = list(raw_names)
+            for key in ("custom_amounts", "percentages", "participant_slots"):
+                mapping = row.get(key)
+                if mapping:
+                    row[key] = {
+                        by_name.get(str(k), str(k)): value
+                        for k, value in mapping.items()
+                    }
+            normalized.append(row)
+        return normalized
+
+    async def _fallback_participant_ids(self, recurring: RecurringCashOut) -> list[str]:
+        stmt = select(TenantMember.id).where(
+            TenantMember.tenant_id == recurring.tenant_id,
+            TenantMember.archived_at.is_(None),
+        )
+        ids = [str(mid) for mid in (await self.session.execute(stmt)).scalars().all()]
+        others = [mid for mid in ids if mid != str(recurring.paid_by)]
+        return others or [str(recurring.paid_by)]
 
     def _apply_cron_update(self, recurring: RecurringCashOut, kwargs: dict) -> None:
         """Recompute ``next_run`` when the cron pattern changed."""
@@ -432,6 +593,7 @@ class RecurringService:
         recurring = await self.get(tenant_id, recurring_id)
         if not recurring:
             return False
+        await self._require_creator_or_staff(recurring, actor_id)
 
         await self.session.delete(recurring)
         await self.session.flush()
@@ -463,11 +625,16 @@ class RecurringService:
         recurring = await self.get(tenant_id, recurring_id)
         if not recurring:
             raise ValueError(f"Recurring cash out {recurring_id} not found")
+        await self._require_creator_or_staff(recurring, actor_id)
 
         if not recurring.is_active:
             raise ValueError("Cannot execute inactive recurring cash out")
 
         line_items = json.loads(recurring.line_items)
+        normalized_items = await self._normalize_stored_items(recurring, line_items)
+        if normalized_items != line_items:
+            recurring.line_items = json.dumps(normalized_items)
+            line_items = normalized_items
 
         # Resolve the next run before creating the cash out: an invalid cron
         # pattern must not leave a created expense behind with an unchanged

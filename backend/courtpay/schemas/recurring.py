@@ -18,6 +18,7 @@ class RecurringCashOutLineItemCreate(BaseModel):
     discount_amount: int = Field(0, ge=0, le=MAX_VND)
     split_type: Literal["equal", "custom", "percentage"] = "equal"
     participant_ids: list[uuid.UUID]
+    participant_names: list[str] | None = None
     custom_amounts: dict[str, int] | None = None
     percentages: dict[str, int] | None = None
     participant_slots: dict[str, StrictInt] | None = None
@@ -40,6 +41,7 @@ class RecurringCashOutLineItemResponse(BaseModel):
     amount: int
     split_type: str
     participant_ids: list[uuid.UUID]
+    participant_names: list[str] | None = None
     custom_amounts: dict[str, int] | None = None
     percentages: dict[str, int] | None = None
     participant_slots: dict[str, StrictInt] | None = None
@@ -58,6 +60,7 @@ class RecurringCashOutUpdate(BaseModel):
     paid_by: uuid.UUID | None = None
     title: str | None = None
     category: str | None = None
+    total_amount: int | None = Field(None, gt=0, le=MAX_VND)
     discount_amount: int | None = None
     line_items: list[RecurringCashOutLineItemCreate] | None = None
     cron_pattern: str | None = None

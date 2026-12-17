@@ -138,6 +138,7 @@ async def list_unread_notifications(
     current_member: Annotated[TenantMember, Depends(get_tenant_member)],
     params: Annotated[PaginationParams, Depends()],
     unread_only: bool = False,
+    type: str | None = None,
     service: NotificationService = Depends(_service),
 ):
     """List notifications for the current member."""
@@ -147,6 +148,7 @@ async def list_unread_notifications(
         unread_only=unread_only,
         page=params.page,
         page_size=params.page_size,
+        notification_type=type,
     )
     visible = await action_store.visible_metadata(service.session, notifications)
     return PaginatedResponse.create(

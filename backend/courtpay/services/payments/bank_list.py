@@ -458,6 +458,16 @@ BANK_LIST = [
 ]
 
 
+def bank_short_name_for_bin(bin_code: str | None) -> str | None:
+    """The bank's short display name for a BIN, or the raw BIN if unknown."""
+    if not bin_code:
+        return None
+    for bank in BANK_LIST:
+        if bank["bin"] == bin_code:
+            return str(bank["shortName"])
+    return bin_code
+
+
 def bank_code_for_bin(bin_code: str | None) -> str | None:
     """The bank's short code (``vcb``, ``mb``) for a BIN, or ``None``.
 

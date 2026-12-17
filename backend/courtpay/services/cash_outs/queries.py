@@ -68,6 +68,8 @@ class CashOutQueriesMixin:
         category: str | None = None,
         paid_by: uuid.UUID | None = None,
         member_id: uuid.UUID | None = None,
+        title_search: str | None = None,
+        exclude_status: list[str] | None = None,
         page: int = 1,
         page_size: int = 20,
     ) -> tuple[list[CashOut], int]:
@@ -88,10 +90,14 @@ class CashOutQueriesMixin:
 
         if status:
             stmt = stmt.where(CashOut.status == status)
+        if exclude_status:
+            stmt = stmt.where(CashOut.status.not_in(exclude_status))
         if category:
             stmt = stmt.where(CashOut.category == category)
         if paid_by:
             stmt = stmt.where(CashOut.paid_by == paid_by)
+        if title_search:
+            stmt = stmt.where(CashOut.title.ilike(f"%{title_search}%"))
         if member_id:
             split_cash_out_ids = (
                 select(CashOutLineItem.cash_out_id)

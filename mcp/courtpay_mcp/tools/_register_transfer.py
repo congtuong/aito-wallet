@@ -4,13 +4,9 @@ The MCP server owns the tool signature and docstring; the
 implementation lives in ``courtpay_mcp.tools.transfer_tools``.
 """
 
-from courtpay_mcp.server import current_db
-from courtpay_mcp.tools._registration import mcp_tool
 from courtpay_mcp.tenant_context import get_member_id, get_tenant_id
 from courtpay_mcp.tools import transfer_tools
-
-
-
+from courtpay_mcp.tools._registration import mcp_tool
 
 
 @mcp_tool
@@ -36,19 +32,15 @@ async def create_transfer(
     Returns:
         Structured response indicating success and transfer details.
     """
-    tenant_id = get_tenant_id()
-    member_id = get_member_id()
-    async with current_db() as db:
-        return await transfer_tools.create_transfer(
-            db=db,
-            tenant_id=tenant_id,
-            from_id=from_name,
-            to_id=to_name,
-            amount=amount,
-            description=description,
-            created_by_id=created_by_name,
-            requester_member_id=member_id,
-        )
+    return await transfer_tools.create_transfer(
+        get_tenant_id(),
+        from_id=from_name,
+        to_id=to_name,
+        amount=amount,
+        description=description,
+        created_by_id=created_by_name,
+        requester_member_id=get_member_id(),
+    )
 
 
 @mcp_tool
@@ -69,18 +61,14 @@ async def update_transfer(
     Returns:
         Structured response with updated transfer details.
     """
-    tenant_id = get_tenant_id()
-    member_id = get_member_id()
-    async with current_db() as db:
-        return await transfer_tools.update_transfer(
-            db=db,
-            tenant_id=tenant_id,
-            transfer_id=transfer_id,
-            amount=amount,
-            description=description,
-            status=status,
-            requester_member_id=member_id,
-        )
+    return await transfer_tools.update_transfer(
+        get_tenant_id(),
+        transfer_id,
+        amount=amount,
+        description=description,
+        status=status,
+        requester_member_id=get_member_id(),
+    )
 
 
 @mcp_tool
@@ -99,9 +87,9 @@ async def list_transfers(
     Returns:
         Structured response with transfer list.
     """
-    tenant_id = get_tenant_id()
-    async with current_db() as db:
-        return await transfer_tools.list_transfers(db, tenant_id, status, from_name, to_name)
+    return await transfer_tools.list_transfers(
+        get_tenant_id(), status, from_name, to_name
+    )
 
 
 @mcp_tool
@@ -120,10 +108,9 @@ async def delete_transfer(transfer_id: str) -> dict:
     Raises:
         ValueError: If transfer not found or access denied.
     """
-    tenant_id = get_tenant_id()
-    member_id = get_member_id()
-    async with current_db() as db:
-        return await transfer_tools.delete_transfer(db, tenant_id, transfer_id, requester_member_id=member_id)
+    return await transfer_tools.delete_transfer(
+        get_tenant_id(), transfer_id, requester_member_id=get_member_id()
+    )
 
 
 @mcp_tool
@@ -141,6 +128,4 @@ async def get_open_transfers_by_status() -> dict:
 
     Also see: get_pairwise_debts() for who owes whom (pairwise net).
     """
-    tenant_id = get_tenant_id()
-    async with current_db() as db:
-        return await transfer_tools.get_open_transfers_by_status(db, tenant_id)
+    return await transfer_tools.get_open_transfers_by_status(get_tenant_id())

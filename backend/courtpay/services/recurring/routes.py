@@ -10,10 +10,13 @@ from courtpay.schemas.recurring import (
     RecurringCashOutResponse,
     RecurringCashOutUpdate,
 )
-from courtpay.services.recurring.service import RecurringService
+from courtpay.services.recurring.service import (
+    RecurringPermissionDenied,
+    RecurringService,
+)
 from courtpay.shared.money import line_subtotal, parse_quantity
 from courtpay.schemas.pagination import PaginatedData, PaginationParams
-from courtpay.shared.dependencies import get_admin_member, get_tenant_member
+from courtpay.shared.dependencies import get_tenant_member
 from courtpay.models.tenant_member import TenantMember
 from typing import Annotated
 
@@ -35,10 +38,10 @@ def _legacy_amount(item: dict) -> int:
 async def create_recurring(
     tenant_id: uuid.UUID,
     data: RecurringCashOutCreate,
-    current_member: Annotated[TenantMember, Depends(get_admin_member)],
+    current_member: Annotated[TenantMember, Depends(get_tenant_member)],
     session: AsyncSession = Depends(get_db, scope="function"),
 ):
-    """Create a new recurring cash out. Only admins/owners."""
+    """Create a new recurring cash out as the authenticated member."""
     if str(current_member.tenant_id) != str(tenant_id):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN, detail="Tenant mismatch"
@@ -67,6 +70,7 @@ async def list_recurring(
     current_member: Annotated[TenantMember, Depends(get_tenant_member)],
     category: str | None = None,
     is_active: bool | None = None,
+    title_search: str | None = None,
     params: PaginationParams = Depends(),
     session: AsyncSession = Depends(get_db, scope="function"),
 ):
@@ -76,6 +80,7 @@ async def list_recurring(
         tenant_id=tenant_id,
         category=category,
         is_active=is_active,
+        title_search=title_search,
         page=params.page,
         page_size=params.page_size,
     )
@@ -109,10 +114,10 @@ async def update_recurring(
     tenant_id: uuid.UUID,
     recurring_id: uuid.UUID,
     data: RecurringCashOutUpdate,
-    current_member: Annotated[TenantMember, Depends(get_admin_member)],
+    current_member: Annotated[TenantMember, Depends(get_tenant_member)],
     session: AsyncSession = Depends(get_db, scope="function"),
 ):
-    """Update a recurring cash out."""
+    """Update a recurring cash out (creator or admin/owner)."""
     service = RecurringService(session)
     try:
         # First ensure it exists in this tenant
@@ -130,6 +135,8 @@ async def update_recurring(
             **data.model_dump(exclude_unset=True),
         )
         return _to_response(recurring)
+    except RecurringPermissionDenied as e:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(e))
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
 
@@ -138,10 +145,10 @@ async def update_recurring(
 async def delete_recurring(
     tenant_id: uuid.UUID,
     recurring_id: uuid.UUID,
-    current_member: Annotated[TenantMember, Depends(get_admin_member)],
+    current_member: Annotated[TenantMember, Depends(get_tenant_member)],
     session: AsyncSession = Depends(get_db, scope="function"),
 ):
-    """Delete a recurring cash out."""
+    """Delete a recurring cash out (creator or admin/owner)."""
     service = RecurringService(session)
     # Check if exists in tenant first
     existing = await service.get(tenant_id, recurring_id)
@@ -150,7 +157,10 @@ async def delete_recurring(
             status_code=status.HTTP_404_NOT_FOUND, detail="Recurring cash out not found"
         )
 
-    result = await service.delete(tenant_id, recurring_id, current_member.id)
+    try:
+        result = await service.delete(tenant_id, recurring_id, current_member.id)
+    except RecurringPermissionDenied as e:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(e))
     if not result:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Recurring cash out not found"
@@ -161,10 +171,10 @@ async def delete_recurring(
 async def toggle_recurring(
     tenant_id: uuid.UUID,
     recurring_id: uuid.UUID,
-    current_member: Annotated[TenantMember, Depends(get_admin_member)],
+    current_member: Annotated[TenantMember, Depends(get_tenant_member)],
     session: AsyncSession = Depends(get_db, scope="function"),
 ):
-    """Toggle pause/resume on a recurring cash out."""
+    """Toggle pause/resume on a recurring cash out (creator or admin/owner)."""
     service = RecurringService(session)
     try:
         # Check if exists in tenant first
@@ -177,6 +187,8 @@ async def toggle_recurring(
 
         recurring = await service.toggle(tenant_id, recurring_id, current_member.id)
         return _to_response(recurring)
+    except RecurringPermissionDenied as e:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(e))
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
 
@@ -185,10 +197,10 @@ async def toggle_recurring(
 async def execute_recurring(
     tenant_id: uuid.UUID,
     recurring_id: uuid.UUID,
-    current_member: Annotated[TenantMember, Depends(get_admin_member)],
+    current_member: Annotated[TenantMember, Depends(get_tenant_member)],
     session: AsyncSession = Depends(get_db, scope="function"),
 ):
-    """Execute a recurring cash out to create a cash out."""
+    """Execute a recurring cash out (creator or admin/owner)."""
     service = RecurringService(session)
     try:
         # Check if exists in tenant first
@@ -206,6 +218,8 @@ async def execute_recurring(
             recurring_id=recurring_id,
             next_run=recurring.next_run,
         )
+    except RecurringPermissionDenied as e:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(e))
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
 
@@ -232,7 +246,10 @@ def _to_response(recurring) -> RecurringCashOutResponse:
                 "discount_amount": item.get("discount_amount", 0),
                 "amount": _legacy_amount(item),
                 "split_type": item.get("split_type", "equal"),
-                "participant_ids": [uuid.UUID(pid) for pid in item["participant_ids"]],
+                "participant_ids": [
+                    uuid.UUID(pid) for pid in item.get("participant_ids", [])
+                ],
+                "participant_names": item.get("participant_names"),
                 "custom_amounts": item.get("custom_amounts"),
                 "percentages": item.get("percentages"),
                 "participant_slots": item.get("participant_slots"),

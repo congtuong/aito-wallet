@@ -1,217 +1,93 @@
-"""Resolving the members an expense involves.
+"""Translate named MCP participants and split keys to backend member IDs."""
 
-Looking up the creator, the payer and the participants, and the per-member
-share preparation.
-"""
+from collections.abc import Iterator
+from itertools import chain
 
-import uuid
-
-from sqlalchemy.ext.asyncio import AsyncSession
-
-from courtpay_mcp.repositories.member_repo import MemberRepo
-from courtpay_mcp.tools._member_resolver import _resolve_member
-from courtpay_mcp.tools._expense_shares import (
-    _apply_discount_to_share_maps,
-    calculate_shares,
-)
-from courtpay_mcp.money import line_subtotal as round_line_subtotal, parse_quantity
-from courtpay_mcp.tools._expense_validation import (
-    _normalize_split_mapping,
-    _participant_name_map,
-    _validate_multi_line_item_discount,
-    duplicate_participants_message,
-)
+from courtpay_mcp import backend
+from courtpay_mcp.tools._member_resolver import resolve_member
 
 
-async def _resolve_expense_actors(
-    repo: MemberRepo,
-    tenant_uuid: uuid.UUID,
-    created_by_id: str,
-    paid_by_id: str,
-):
-    """Resolve the creator and payer members of an expense."""
-    created_by = await _resolve_member(repo, tenant_uuid, created_by_id)
-    paid_by = await _resolve_member(repo, tenant_uuid, paid_by_id)
-
-    if not created_by:
-        raise ValueError(f"Creator '{created_by_id}' not found.")
-    if not paid_by:
-        raise ValueError(f"Payer '{paid_by_id}' not found.")
-
-    return created_by, paid_by
+class MissingMembers(ValueError):
+    def __init__(self, names: list[str]) -> None:
+        self.names = names
+        super().__init__("; ".join(f"Unknown member: {name}" for name in names))
 
 
-async def _resolve_participants(
-    repo: MemberRepo,
-    tenant_uuid: uuid.UUID,
-    member_identifiers: list[str],
-):
-    """Resolve the participant list, refusing a member listed twice.
-
-    A repeated identifier would collapse in the share map: the bill keeps
-    the total but the second share silently disappears. "Two shares" is a
-    custom split, never a repeated name.
-    """
-    participants = []
-    participant_ids: list[str] = []
-
-    for member_identifier in member_identifiers:
-        member = await _resolve_member(repo, tenant_uuid, member_identifier)
-        if member is None:
-            raise ValueError(f"Participant '{member_identifier}' not found.")
-        if str(member.id) in participant_ids:
-            raise ValueError(duplicate_participants_message([member.name]))
-        participants.append(member)
-        participant_ids.append(str(member.id))
-
-    return participants, participant_ids
+def _identifiers(lines: list[dict]) -> Iterator[str]:
+    for line in lines:
+        participants = line["participant_names"]
+        if not isinstance(participants, list) or not participants:
+            raise ValueError("Each line must have a list of participant names or IDs.")
+        if not all(isinstance(name, str) and name.strip() for name in participants):
+            raise ValueError("Participant names or IDs must be non-empty strings.")
+        yield from participants
+        for key in ("custom_splits", "participant_slots"):
+            values = line[key]
+            if values is not None:
+                if not isinstance(values, dict):
+                    raise ValueError(f"{key} must map participant names to integers.")
+                yield from values
 
 
-def _calculate_line_item_shares(
-    line_subtotal: int,
-    resolved_participant_ids: list[str],
-    line_split_type: str,
-    normalized_custom_splits: dict[str, int] | None,
-    description: str,
-    slots: dict[str, int] | None = None,
-) -> dict[str, int]:
-    """Split the subtotal of one line item across its participants."""
-    try:
-        return calculate_shares(
-            line_subtotal,
-            resolved_participant_ids,
-            line_split_type,
-            normalized_custom_splits,
-            slots=slots,
-        )
-    except ValueError as e:
-        raise ValueError(f"Split calculation error for '{description}': {e}")
+async def resolve_draft_members(
+    tenant_id: str,
+    requester_member_id: str,
+    created_by_name: str,
+    paid_by_name: str,
+    lines: list[dict],
+) -> tuple[dict[str, str], dict[str, str]]:
+    """Resolve each distinct identifier once, retaining all missing names for a dry run."""
+    ids: dict[str, str] = {}
+    names: dict[str, str] = {}
+    missing = []
+    identifiers = chain((created_by_name, paid_by_name), _identifiers(lines))
+    for identifier in dict.fromkeys(identifiers):
+        try:
+            member = await resolve_member(tenant_id, identifier, member_id=requester_member_id)
+        except backend.BackendError as exc:
+            if exc.status_code != 404:
+                raise
+            missing.append(identifier)
+            continue
+        member_id = member["id"]
+        # The API always creates as the authenticated actor. Never substitute a
+        # caller-supplied creator into the service authentication headers.
+        if identifier == created_by_name and member_id != requester_member_id:
+            raise ValueError("created_by_name must match the authenticated member.")
+        ids[identifier] = member_id
+        names[member_id] = member["name"]
+    if missing:
+        raise MissingMembers(missing)
+    return ids, names
 
 
-def _line_item_participant_identifiers(
-    item: dict,
-    participant_ids: list[str],
-) -> list[str]:
-    """Return the participant identifiers declared for one line item."""
-    return (
-        item.get("participant_names") or item.get("participant_ids") or participant_ids
-    )
+def _by_id(values: dict, ids: dict[str, str]) -> dict:
+    result = {ids[key]: value for key, value in values.items()}
+    if len(result) != len(values):
+        raise ValueError("Split configuration lists the same member more than once.")
+    return result
 
 
-async def _prepare_multi_line_item(
-    repo: MemberRepo,
-    tenant_uuid: uuid.UUID,
-    index: int,
-    item: dict,
-    participant_ids: list[str],
-    split_type: str,
-    custom_splits: dict[str, int] | None,
-    overall_participants: dict[str, object],
-) -> tuple[dict, dict[str, int]]:
-    """Resolve participants and shares for one line item of a multi-line expense."""
-    participant_identifiers = _line_item_participant_identifiers(item, participant_ids)
-    if not participant_identifiers:
+def line_payload(line: dict, ids: dict[str, str]) -> dict:
+    participants = [ids[name] for name in line["participant_names"]]
+    if len(set(participants)) != len(participants):
         raise ValueError(
-            f"Line item '{item['description']}' must have at least one participant."
+            f"Participant listed more than once in '{line['description']}'. "
+            "List each person once and use participant_slots or a custom split."
         )
-
-    line_participants, resolved_participant_ids = await _resolve_participants(
-        repo,
-        tenant_uuid,
-        list(participant_identifiers),
-    )
-    for participant in line_participants:
-        overall_participants[str(participant.id)] = participant
-
-    line_split_type = item.get("split_type", split_type)
-    line_custom_splits = item.get("custom_splits", custom_splits)
-    participant_names_by_id = _participant_name_map(line_participants)
-    normalized_custom_splits = _normalize_split_mapping(
-        participant_names_by_id,
-        line_custom_splits,
-    )
-    normalized_line_slots = _normalize_split_mapping(
-        participant_names_by_id,
-        item.get("participant_slots"),
-    )
-
-    line_subtotal = round_line_subtotal(
-        parse_quantity(item["quantity"]), item["unit_price"]
-    )
-    line_discount_amount, line_amount = _validate_multi_line_item_discount(
-        item, line_subtotal
-    )
-    shares_by_id = _calculate_line_item_shares(
-        line_subtotal,
-        resolved_participant_ids,
-        line_split_type,
-        normalized_custom_splits,
-        item["description"],
-        slots=normalized_line_slots,
-    )
-
-    prepared_item = {
-        "description": item["description"],
-        "quantity": item["quantity"],
-        "unit_price": item["unit_price"],
-        "discount_amount": line_discount_amount,
-        "amount": line_amount,
-        "sort_order": index,
-        "split_type": line_split_type,
-        "participant_shares": {
-            uuid.UUID(pid): amount for pid, amount in shares_by_id.items()
-        },
-        "participant_slots": {
-            uuid.UUID(pid): count
-            for pid, count in (normalized_line_slots or {}).items()
-        },
+    payload = {
+        "description": line["description"],
+        "quantity": line["quantity"],
+        "unit_price": line["unit_price"],
+        "discount_amount": line["discount_amount"],
+        "participant_ids": participants,
+        "split_type": line["split_type"],
     }
-    return prepared_item, shares_by_id
-
-
-def _apply_line_item_discounts(
-    prepared_line_items: list[dict],
-    line_item_share_maps: list[dict[str, int]],
-) -> list[dict[str, int]]:
-    """Spread each line item's discount over its participant shares."""
-    adjusted_share_maps = [
-        _apply_discount_to_share_maps([share_map], prepared_item["discount_amount"])[0]
-        for prepared_item, share_map in zip(
-            prepared_line_items, line_item_share_maps, strict=False
-        )
-    ]
-    for prepared_item, share_map in zip(
-        prepared_line_items, adjusted_share_maps, strict=False
-    ):
-        prepared_item["participant_shares"] = {
-            uuid.UUID(pid): amount for pid, amount in share_map.items()
-        }
-    return adjusted_share_maps
-
-
-async def _collect_affected_member_ids(
-    db: AsyncSession,
-    cash_out,
-    cash_out_uuid: uuid.UUID,
-) -> set:
-    """Collect member ids whose balances change when the expense is reopened."""
-    from sqlalchemy import select
-
-    from courtpay_mcp.models.transfer import Transfer
-
-    all_transfers_stmt = select(Transfer).where(Transfer.cash_out_id == cash_out_uuid)
-    all_transfers_result = await db.execute(all_transfers_stmt)
-    affected_ids = {cash_out.paid_by}
-    for t in all_transfers_result.scalars().all():
-        if t.from_member_id:
-            affected_ids.add(t.from_member_id)
-        affected_ids.add(t.to_member_id)
-    return affected_ids
-
-
-async def _recalculate_member_balances(db: AsyncSession, member_ids: set) -> None:
-    """Recalculate the balance of every affected member."""
-    from courtpay_mcp.services.balance import recalculate
-
-    for mid in member_ids:
-        await recalculate(db, mid)
+    if line["custom_splits"]:
+        if line["split_type"] == "equal":
+            raise ValueError("Equal split does not accept custom_splits.")
+        key = "percentages" if line["split_type"] == "percentage" else "custom_amounts"
+        payload[key] = _by_id(line["custom_splits"], ids)
+    if line["participant_slots"] is not None:
+        payload["participant_slots"] = _by_id(line["participant_slots"], ids)
+    return payload

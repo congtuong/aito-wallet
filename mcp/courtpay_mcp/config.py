@@ -15,6 +15,10 @@ class Settings(BaseSettings):
     MCP_API_KEY: str = Field(min_length=32)
     JWT_SECRET: str = Field(min_length=32)
     BACKEND_URL: str = "http://localhost:8000"
+    ACTION_TOKEN_SECRET: str | None = None
+    TELEGRAM_BOT_TOKEN: str | None = None
+    EMAIL_ENABLED: bool = False
+    SMTP_HOST: str | None = None
 
     model_config = {
         "env_file": ".env",

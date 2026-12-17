@@ -88,6 +88,18 @@ async def close_expense(
         cash_out = await repo.close_and_update_balances(
             cash_out_uuid, tenant_uuid, allow_override=is_admin_override
         )
+        from courtpay_mcp.services.notifications import (
+            notify_cash_out_closed,
+            revoke_for_target,
+            settle_for_member,
+        )
+
+        await notify_cash_out_closed(db, cash_out)
+        if requester_member_id:
+            await settle_for_member(
+                db, uuid.UUID(requester_member_id), "cash_out", cash_out.id
+            )
+        await revoke_for_target(db, "cash_out", cash_out.id)
         await db.commit()
     except ValueError:
         await db.rollback()

@@ -72,6 +72,18 @@ async def cast_expense_vote(
     else:
         status = "pending_approval"
 
+    from courtpay_mcp.services.notifications import (
+        notify_cash_out_closed,
+        revoke_for_target,
+        settle_for_member,
+    )
+
+    if status == "closed":
+        await notify_cash_out_closed(db, cash_out)
+    await settle_for_member(db, requester_uuid, "cash_out", cash_out.id)
+    if status in ("closed", "cancelled"):
+        await revoke_for_target(db, "cash_out", cash_out.id)
+
     await db.commit()
     return ok(
         "Vote recorded",

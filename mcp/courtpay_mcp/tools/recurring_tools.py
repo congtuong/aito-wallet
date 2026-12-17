@@ -625,6 +625,9 @@ async def execute_recurring(
         cash_out_repo, tenant_uuid, recurring, prepared_items
     )
 
+    from courtpay_mcp.services.notifications import finalize_new_cash_out
+
+    cash_out = await finalize_new_cash_out(db, cash_out, cash_out_repo)
     await db.commit()
 
     return ok(

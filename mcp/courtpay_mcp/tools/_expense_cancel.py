@@ -84,11 +84,45 @@ async def cancel_expense(
     # Check if any settlement transfers are completed
     await _assert_no_completed_cancellation_transfers(db, cash_out_uuid)
 
+    from sqlalchemy import select
+    from courtpay_mcp.models.transfer import Transfer
+
+    linked_transfers = list(
+        (
+            await db.execute(
+                select(Transfer).where(Transfer.cash_out_id == cash_out_uuid)
+            )
+        )
+        .scalars()
+        .all()
+    )
+
     # Cancel all pending transfers
     await _cancel_pending_transfers(db, cash_out_uuid)
 
     cash_out.status = "cancelled"
     await db.flush()
+
+    from courtpay_mcp.services.notifications import (
+        cancel_settlements_for_transfers,
+        reconcile_pair_settlement,
+        revoke_for_target,
+    )
+
+    await cancel_settlements_for_transfers(db, linked_transfers)
+    seen_pairs: set[tuple] = set()
+    for transfer in linked_transfers:
+        pair = (transfer.from_member_id, transfer.to_member_id)
+        if pair in seen_pairs or transfer.from_member_id is None:
+            continue
+        seen_pairs.add(pair)
+        await reconcile_pair_settlement(
+            db,
+            tenant_uuid,
+            transfer.from_member_id,
+            transfer.to_member_id,
+        )
+    await revoke_for_target(db, "cash_out", cash_out_uuid)
 
     # Recalculate balances for all affected members
     affected_ids = await _collect_affected_member_ids(db, cash_out, cash_out_uuid)
@@ -171,8 +205,41 @@ async def delete_expense(
     # Collect the affected members before the rows (and their transfers) are gone
     affected_ids = await _collect_affected_member_ids(db, cash_out, cash_out_uuid)
 
+    from sqlalchemy import select
+    from courtpay_mcp.models.transfer import Transfer
+    from courtpay_mcp.services.notifications import (
+        cancel_settlements_for_transfers,
+        reconcile_pair_settlement,
+        revoke_for_target,
+    )
+
+    linked_transfers = list(
+        (
+            await db.execute(
+                select(Transfer).where(Transfer.cash_out_id == cash_out_uuid)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    await cancel_settlements_for_transfers(db, linked_transfers)
+    await revoke_for_target(db, "cash_out", cash_out_uuid)
+
     # Delete splits -> line items -> cash out (cascade)
     await _delete_expense_rows(db, cash_out_uuid)
+
+    seen_pairs: set[tuple] = set()
+    for transfer in linked_transfers:
+        pair = (transfer.from_member_id, transfer.to_member_id)
+        if pair in seen_pairs or transfer.from_member_id is None:
+            continue
+        seen_pairs.add(pair)
+        await reconcile_pair_settlement(
+            db,
+            tenant_uuid,
+            transfer.from_member_id,
+            transfer.to_member_id,
+        )
 
     # Recalculate the balance of every affected member
     await _recalculate_member_balances(db, affected_ids)

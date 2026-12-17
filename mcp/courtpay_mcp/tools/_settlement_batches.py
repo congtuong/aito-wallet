@@ -178,6 +178,9 @@ async def _reuse_pending_batch(
         return existing
 
     existing.status = "cancelled"
+    from courtpay_mcp.services.notifications import revoke_for_target
+
+    await revoke_for_target(db, "settlement", existing.id)
     await db.flush()
     return None
 

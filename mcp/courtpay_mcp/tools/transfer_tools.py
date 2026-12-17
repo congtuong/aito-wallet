@@ -106,6 +106,9 @@ async def create_transfer(
             created_by=created_by_uuid,
             status="pending",
         )
+        from courtpay_mcp.services.notifications import notify_transfer_created
+
+        await notify_transfer_created(db, transfer)
         await db.commit()
     except ValueError as e:
         await db.rollback()
@@ -239,13 +242,24 @@ async def delete_transfer(
     await _authorize_transfer_delete(db, tenant_uuid, requester_member_id)
 
     affected_ids = _collect_affected_member_ids(transfer)
+    from_member_id = transfer.from_member_id
+    to_member_id = transfer.to_member_id
 
+    from courtpay_mcp.services.notifications import (
+        cancel_settlements_for_transfers,
+        reconcile_pair_settlement,
+    )
+
+    await cancel_settlements_for_transfers(db, [transfer])
     await db.delete(transfer)
     await db.flush()
 
     for mid in affected_ids:
         await recalculate(db, mid)
 
+    await reconcile_pair_settlement(
+        db, tenant_uuid, from_member_id, to_member_id
+    )
     await db.commit()
 
     return ok(
@@ -344,6 +358,8 @@ async def update_transfer(
     if transfer.source != "manual":
         raise ValueError("Only manual transfers can be updated.")
 
+    old_status = transfer.status
+    old_amount = transfer.amount
     _apply_transfer_updates(transfer, amount, description, status)
 
     await db.flush()
@@ -353,6 +369,42 @@ async def update_transfer(
 
     for mid in affected_ids:
         await recalculate(db, mid)
+
+    from courtpay_mcp.services.notifications import (
+        OPEN_TRANSFER_STATUSES,
+        cancel_settlements_for_transfers,
+        notify_payment_review_requested,
+        reconcile_pair_settlement,
+        revoke_for_target,
+        settle_for_member,
+        transfer_review_sender_name,
+    )
+
+    amount_changed = old_amount != transfer.amount
+    status_changed = old_status != transfer.status
+    if transfer.status not in OPEN_TRANSFER_STATUSES:
+        await cancel_settlements_for_transfers(db, [transfer])
+        if requester_member_id:
+            await settle_for_member(
+                db, uuid.UUID(requester_member_id), "transfer", transfer.id
+            )
+        await reconcile_pair_settlement(
+            db, tenant_uuid, transfer.from_member_id, transfer.to_member_id
+        )
+    else:
+        if amount_changed:
+            await cancel_settlements_for_transfers(db, [transfer])
+            await reconcile_pair_settlement(
+                db, tenant_uuid, transfer.from_member_id, transfer.to_member_id
+            )
+        if transfer.status == "progressing" and (
+            old_status != "progressing" or amount_changed
+        ):
+            await revoke_for_target(db, "transfer", transfer.id)
+            sender_name = await transfer_review_sender_name(db, transfer)
+            await notify_payment_review_requested(db, transfer, sender_name)
+        elif status_changed:
+            await revoke_for_target(db, "transfer", transfer.id)
 
     await db.commit()
 

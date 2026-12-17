@@ -830,7 +830,8 @@ async def test_update_expense_returns_structure(db_session):
     await db_session.flush()
 
     alice = TenantMember(tenant_id=tenant.id, name="Alice", balance=0)
-    db_session.add(alice)
+    bob = TenantMember(tenant_id=tenant.id, name="Bob", balance=0)
+    db_session.add_all([alice, bob])
     await db_session.flush()
 
     create_result = await create_expense(
@@ -842,7 +843,7 @@ async def test_update_expense_returns_structure(db_session):
         "booking",
         50000,
         "equal",
-        ["Alice"],
+        ["Alice", "Bob"],
     )
 
     cash_out_id = create_result["data"]["cash_out_id"]
@@ -875,7 +876,8 @@ async def test_update_expense_no_changes_returns_fail(db_session):
     await db_session.flush()
 
     alice = TenantMember(tenant_id=tenant.id, name="Alice", balance=0)
-    db_session.add(alice)
+    bob = TenantMember(tenant_id=tenant.id, name="Bob", balance=0)
+    db_session.add_all([alice, bob])
     await db_session.flush()
 
     create_result = await create_expense(
@@ -887,7 +889,7 @@ async def test_update_expense_no_changes_returns_fail(db_session):
         "booking",
         50000,
         "equal",
-        ["Alice"],
+        ["Alice", "Bob"],
     )
 
     cash_out_id = create_result["data"]["cash_out_id"]
@@ -1015,7 +1017,8 @@ async def test_delete_expense_returns_structure(db_session):
     await db_session.flush()
 
     alice = TenantMember(tenant_id=tenant.id, name="Alice", balance=0)
-    db_session.add(alice)
+    bob = TenantMember(tenant_id=tenant.id, name="Bob", balance=0)
+    db_session.add_all([alice, bob])
     await db_session.flush()
 
     create_result = await create_expense(
@@ -1027,7 +1030,7 @@ async def test_delete_expense_returns_structure(db_session):
         "booking",
         50000,
         "equal",
-        ["Alice"],
+        ["Alice", "Bob"],
     )
 
     cash_out_id = create_result["data"]["cash_out_id"]
@@ -1803,7 +1806,7 @@ async def test_expense_security_and_rbac(db_session):
         "booking",
         100000,
         "equal",
-        ["Dave"],
+        ["Dave", "Charlie"],
         requester_member_id=str(dave_id),
     )
     del_cash_out_id = del_created["data"]["cash_out_id"]

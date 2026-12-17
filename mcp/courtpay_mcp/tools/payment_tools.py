@@ -280,6 +280,19 @@ async def request_payment_review(
 
     transfer.status = "progressing"
     await db.flush()
+    from courtpay_mcp.services.notifications import (
+        notify_payment_review_requested,
+        revoke_for_target,
+        transfer_review_sender_name,
+    )
+
+    try:
+        await revoke_for_target(db, "transfer", transfer.id)
+        sender_name = await transfer_review_sender_name(db, transfer)
+        await notify_payment_review_requested(db, transfer, sender_name)
+    except ValueError as exc:
+        await db.rollback()
+        return fail(str(exc))
     await db.commit()
 
     return ok(
@@ -332,6 +345,17 @@ async def approve_payment_review(
     # Recalculate balances for both members
     await _recalculate_transfer_balances(db, transfer)
 
+    from courtpay_mcp.services.notifications import (
+        cancel_settlements_for_transfers,
+        reconcile_pair_settlement,
+        settle_for_member,
+    )
+
+    await cancel_settlements_for_transfers(db, [transfer])
+    await settle_for_member(db, requester_uuid, "transfer", transfer.id)
+    await reconcile_pair_settlement(
+        db, tenant_uuid, transfer.from_member_id, transfer.to_member_id
+    )
     await db.commit()
 
     return ok(
@@ -378,6 +402,17 @@ async def reject_payment_review(
 
     transfer.status = "rejected"
     await db.flush()
+    from courtpay_mcp.services.notifications import (
+        cancel_settlements_for_transfers,
+        reconcile_pair_settlement,
+        settle_for_member,
+    )
+
+    await cancel_settlements_for_transfers(db, [transfer])
+    await settle_for_member(db, requester_uuid, "transfer", transfer.id)
+    await reconcile_pair_settlement(
+        db, tenant_uuid, transfer.from_member_id, transfer.to_member_id
+    )
     await db.commit()
 
     return ok(

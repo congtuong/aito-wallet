@@ -76,6 +76,9 @@ async def update_expense(
     if not updates:
         return fail("No changes specified.")
 
+    from courtpay_mcp.services.notifications import notify_cash_out_terms_changed
+
+    await notify_cash_out_terms_changed(db, cash_out)
     await db.commit()
     return ok(
         "Expense updated",

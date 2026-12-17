@@ -127,6 +127,7 @@ async def settle_all_debts(
         db, tenant_uuid, from_member_uuid, to_member.id, current_transfers, current_total,
     )
 
+    created_batch = False
     if batch is None:
         batch = await _create_settlement_batch(
             db,
@@ -137,10 +138,12 @@ async def settle_all_debts(
             current_total,
             bank_config_id,
         )
+        created_batch = True
 
     # Resolve bank details for QR
     bank_details = await _resolve_bank_details(db, batch)
     if not bank_details:
+        await db.rollback()
         return fail(
             f"Member '{to_member.name}' has no bank account configured. "
             "Ask them to set up bank info first."
@@ -149,6 +152,11 @@ async def settle_all_debts(
     # Build settlement QR with STL prefix
     transfer_content, qr_payload = _build_settlement_qr(batch, bank_details)
     from_member = await db.get(TenantMember, batch.from_member_id)
+
+    if created_batch:
+        from courtpay_mcp.services.notifications import notify_settlement_created
+
+        await notify_settlement_created(db, batch)
 
     await db.commit()
 
@@ -197,11 +205,27 @@ async def confirm_settlement(
 
     batch.status = "paid"
     batch.paid_at = now
+    paid_amount = batch.total_amount
+    batch.paid_amount = paid_amount
     await db.flush()
 
     # Recalculate balances
     await recalculate(db, batch.from_member_id)
     await recalculate(db, batch.to_member_id)
+
+    from courtpay_mcp.services.notifications import (
+        notify_settlement_confirmed,
+        revoke_for_target,
+        settle_for_member,
+    )
+
+    await settle_for_member(db, member_uuid, "settlement", batch.id)
+    await revoke_for_target(db, "settlement", batch.id)
+    for transfer in batch.transfers:
+        await revoke_for_target(db, "transfer", transfer.id)
+    await notify_settlement_confirmed(
+        db, batch, paid_amount, completed_count
+    )
     await db.commit()
 
     return ok(
@@ -239,6 +263,9 @@ async def cancel_settlement(
         return denial
 
     batch.status = "cancelled"
+    from courtpay_mcp.services.notifications import revoke_for_target
+
+    await revoke_for_target(db, "settlement", batch.id)
     await db.commit()
 
     return ok(

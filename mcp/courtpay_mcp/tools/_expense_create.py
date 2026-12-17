@@ -473,6 +473,9 @@ async def create_expense(
         discount_amount=discount_amount,
     )
 
+    from courtpay_mcp.services.notifications import finalize_new_cash_out
+
+    cash_out = await finalize_new_cash_out(db, cash_out, cash_out_repo)
     await db.commit()
 
     shares_list = _expense_shares_list(participants, shares_by_id)
@@ -629,6 +632,9 @@ async def create_multi_line_expense(
         notes=notes,
     )
 
+    from courtpay_mcp.services.notifications import finalize_new_cash_out
+
+    cash_out = await finalize_new_cash_out(db, cash_out, cash_out_repo)
     await db.commit()
 
     # Build shares list with member name resolution

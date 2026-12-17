@@ -81,6 +81,9 @@ async def update_expense_payer(
 
     try:
         cash_out = await cash_out_repo.update_payer(cash_out_uuid, new_payer.id, tenant_uuid)
+        from courtpay_mcp.services.notifications import notify_cash_out_terms_changed
+
+        await notify_cash_out_terms_changed(db, cash_out)
         await db.commit()
     except ValueError:
         await db.rollback()
@@ -128,6 +131,19 @@ async def reopen_expense(
     # Check if any settlement transfers are already completed
     await _assert_no_completed_transfers(db, cash_out_uuid)
 
+    from sqlalchemy import select
+    from courtpay_mcp.models.transfer import Transfer
+
+    linked_transfers = list(
+        (
+            await db.execute(
+                select(Transfer).where(Transfer.cash_out_id == cash_out_uuid)
+            )
+        )
+        .scalars()
+        .all()
+    )
+
     # Cancel all pending transfers to reverse outstanding debts
     await _cancel_pending_transfers(db, cash_out_uuid)
 
@@ -139,6 +155,27 @@ async def reopen_expense(
     )
     cash_out.status = "pending_approval"
     await db.flush()
+
+    from courtpay_mcp.services.notifications import (
+        cancel_settlements_for_transfers,
+        notify_cash_out_terms_changed,
+        reconcile_pair_settlement,
+    )
+
+    await cancel_settlements_for_transfers(db, linked_transfers)
+    seen_pairs: set[tuple] = set()
+    for transfer in linked_transfers:
+        pair = (transfer.from_member_id, transfer.to_member_id)
+        if pair in seen_pairs or transfer.from_member_id is None:
+            continue
+        seen_pairs.add(pair)
+        await reconcile_pair_settlement(
+            db,
+            tenant_uuid,
+            transfer.from_member_id,
+            transfer.to_member_id,
+        )
+    await notify_cash_out_terms_changed(db, cash_out)
 
     # Recalculate balances for all affected members
     affected_ids = await _collect_affected_member_ids(db, cash_out, cash_out_uuid)

@@ -169,6 +169,11 @@ async def _create_net_settlement(
         return None
 
     now = datetime.now(UTC)
+    opposite_gross = sum(
+        t.amount - (t.paid_amount or 0)
+        for t in original_transfers
+        if t.from_member_id == to_member_id and t.to_member_id == from_member_id
+    )
 
     # Mark all originals as fully paid (paid_amount = amount).
     _mark_original_transfers_completed(original_transfers, now)
@@ -193,6 +198,17 @@ async def _create_net_settlement(
     # Recalculate balances
     await recalculate(db, from_member_id)
     await recalculate(db, to_member_id)
+
+    # The original obligations are settled by this batch; their review
+    # actions must stop working and the creditor gets the net request.
+    from courtpay_mcp.services.notifications import (
+        notify_settlement_created,
+        revoke_for_target,
+    )
+
+    for original in original_transfers:
+        await revoke_for_target(db, "transfer", original.id)
+    await notify_settlement_created(db, batch, offset_amount=opposite_gross)
 
     # Attach names for response building
     await _attach_member_names(db, batch, from_member_id, to_member_id)

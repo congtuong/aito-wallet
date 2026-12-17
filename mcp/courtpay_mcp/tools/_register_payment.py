@@ -15,9 +15,10 @@ async def generate_bank_transfer_qr(transfer_id: str) -> dict:
 
     Use this ONLY when the user points at one transfer ("QR của khoản chuyển
     khoản này", "QR transfer <id>"). If the user names a person and asks for a
-    QR ("gửi QR cho X"), call settle_all_debts(to_member_identifier=X) instead
-    — it returns one batch with one QR. NEVER loop this tool over a transfer
-    list: one turn produces one QR.
+    QR ("gửi QR cho X"), use settle_all_debts(to_member_identifier=X) when
+    they owe X, or settle_all_debts_from_debtor(from_member_identifier=X) when
+    X owes them — either returns one batch with one QR. NEVER loop this tool
+    over a transfer list: one turn produces one QR.
 
     WORKFLOW: generate_bank_transfer_qr → (payer pays) → request_payment_review → approve_payment_review
     Bank account is resolved automatically: tenant default config → receiver's personal bank info.

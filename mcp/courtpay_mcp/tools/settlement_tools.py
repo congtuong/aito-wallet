@@ -39,6 +39,35 @@ async def get_my_debts_by_creditor(tenant_id: str) -> dict:
     )
 
 
+async def get_debts_owed_to_me(tenant_id: str) -> dict:
+    """Incoming obligations only, grouped by debtor."""
+    data = await backend.request(
+        "GET",
+        f"/api/tenants/{tenant_id}/settlements/all-pairs",
+        tenant_id=tenant_id,
+        member_id=get_member_id(),
+    )
+    rows = data.get("owed_by", []) if isinstance(data, dict) else []
+    debtors = [
+        {
+            "from_member_id": row["to_member_id"],
+            "from_member_name": row["to_member_name"],
+            "remaining_amount": row["remaining_amount"],
+            "transfer_count": row["transfer_count"],
+        }
+        for row in rows
+    ]
+    return ok(
+        f"{len(debtors)} debtor(s) owe you"
+        if debtors
+        else "Nobody owes this member",
+        {
+            "total_remaining": sum(row["remaining_amount"] for row in debtors),
+            "debtors": debtors,
+        },
+    )
+
+
 async def get_pairwise_debts(tenant_id: str) -> dict:
     """The backend nets each pair and filters the result for the caller."""
     pairs = await backend.request(
@@ -68,6 +97,36 @@ async def settle_all_debts(
         tenant_id, to_member_identifier, member_id=actor
     )
     payload = {"to_member_id": creditor_id}
+    if bank_config_id:
+        payload["bank_config_id"] = bank_config_id
+    response = await backend.request(
+        "POST",
+        f"/api/tenants/{tenant_id}/settlements",
+        json=payload,
+        tenant_id=tenant_id,
+        member_id=actor,
+    )
+    batch = qr_batch(response)
+    message = (
+        f"Settlement batch: {batch['total_amount']:,} VND "
+        f"across {batch['transfer_count']} transfers"
+    )
+    if not batch["qr_payload"]:
+        message += ". No payment QR is available for this batch."
+    return ok(message, batch)
+
+
+async def settle_all_debts_from_debtor(
+    tenant_id: str,
+    from_member_identifier: str,
+    bank_config_id: str | None = None,
+) -> dict:
+    """Create or reuse a batch for all debts one debtor owes the caller."""
+    actor = get_member_id()
+    debtor_id = await resolve_member_id(
+        tenant_id, from_member_identifier, member_id=actor
+    )
+    payload = {"from_member_id": debtor_id, "to_member_id": actor}
     if bank_config_id:
         payload["bank_config_id"] = bank_config_id
     response = await backend.request(

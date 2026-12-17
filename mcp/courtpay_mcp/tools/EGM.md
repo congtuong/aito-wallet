@@ -37,7 +37,7 @@ the expense/settlement internals.
 - Payments (`_register_payment.py`): `generate_bank_transfer_qr`, `request_payment_review`, `approve_payment_review`, `reject_payment_review`.
 - Recurring (`_register_recurring.py`): `list_recurring`, `create_recurring`, `update_recurring`, `toggle_recurring`, `delete_recurring`, `execute_recurring`.
 - Reports (`_register_report.py`): `get_summary`, `get_monthly_report`.
-- Settlements (`_register_settlement.py`): `get_my_debts_by_creditor`, `settle_all_debts`, `confirm_settlement`, `cancel_settlement`, `list_settlements`, `get_pairwise_debts`, `bulk_create_net_settlements`.
+- Settlements (`_register_settlement.py`): `get_my_debts_by_creditor`, `get_debts_owed_to_me`, `settle_all_debts`, `settle_all_debts_from_debtor`, `confirm_settlement`, `cancel_settlement`, `list_settlements`, `get_pairwise_debts`, `bulk_create_net_settlements`.
 - Transfers (`_register_transfer.py`): `create_transfer`, `update_transfer`, `list_transfers`, `delete_transfer`, `get_open_transfers_by_status`.
 
 ### Shared helpers

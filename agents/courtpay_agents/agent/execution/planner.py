@@ -22,8 +22,8 @@ KNOWN_TOOLS = [
     "list_members", "add_member", "update_member", "remove_member", "get_balance",
     # Reporting
     "get_summary", "get_monthly_report", "get_activity_log",
-    "get_my_debts_by_creditor", "get_open_transfers_by_status",
-    "get_pairwise_debts",
+    "get_my_debts_by_creditor", "get_debts_owed_to_me",
+    "get_open_transfers_by_status", "get_pairwise_debts",
     # Cash-out
     "create_expense", "create_multi_line_expense", "validate_cash_out",
     "list_expenses", "get_expense_detail", "update_expense",
@@ -33,7 +33,8 @@ KNOWN_TOOLS = [
     "list_recurring", "create_recurring", "update_recurring",
     "toggle_recurring", "delete_recurring", "execute_recurring",
     # Settlement + transfers
-    "settle_all_debts", "bulk_create_net_settlements", "list_settlements",
+    "settle_all_debts", "settle_all_debts_from_debtor",
+    "bulk_create_net_settlements", "list_settlements",
     "confirm_settlement", "cancel_settlement",
     "list_transfers", "create_transfer", "update_transfer", "delete_transfer",
     # Payment + QR

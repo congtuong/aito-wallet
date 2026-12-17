@@ -40,6 +40,7 @@ READ_ONLY_TOOLS: tuple[str, ...] = (
     "list_members",
     "get_balance",
     "get_my_debts_by_creditor",
+    "get_debts_owed_to_me",
     "get_open_transfers_by_status",
     "get_pairwise_debts",
     "list_expenses",
@@ -768,6 +769,64 @@ def _module_route(
 # just confirmed cannot happen.
 _LAST_MODULE_BY_SESSION: dict[str, str] = {}
 
+# Whether the session's last debt turn explicitly asked for a QR of one
+# specific transfer. A bare confirmation ("oke") must keep the same tool
+# surface as the preview it confirms, so "QR cho một người" can never turn
+# into per-transfer QR generation on the next turn.
+_LAST_SINGLE_TRANSFER_BY_SESSION: dict[str, bool] = {}
+
+_TRANSFER_ID_RE = re.compile(
+    r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b"
+)
+
+
+_CONFIRMATION_REPLY_RE = re.compile(
+    r"^(ok|okay|okey|u|uh|yes|yep|dong y|vang|duoc|lam di|tai|xac nhan|chac chan)(\s|$)"
+)
+
+
+def _is_confirmation_reply(message: str) -> bool:
+    """Short affirmative reply that confirms the previous preview."""
+    text = normalize(message)
+    if not text or len(text) > 40 or len(text.split()) > 6:
+        return False
+    return bool(_CONFIRMATION_REPLY_RE.match(text))
+
+
+def wants_single_transfer_qr(message: str) -> bool:
+    """True only when the user explicitly asks for one specific transfer QR.
+
+    A person-level request ("tạo QR cho Thuận Phát", "gửi QR chuyển khoản
+    cho An") is not a single-transfer request: it must use
+    ``settle_all_debts`` / ``settle_all_debts_from_debtor`` so the assistant
+    produces one batch settlement QR.
+    """
+    text = normalize(message)
+    if not text:
+        return False
+    if _TRANSFER_ID_RE.search(text):
+        return True
+    if "transfer" in text:
+        return True
+    return "chuyen khoan nay" in text or "khoan chuyen khoan nay" in text
+
+
+def _restrict_debt_qr_tools(route: Route, *, allow_single_transfer: bool) -> Route:
+    """Hide the per-transfer QR tool unless this turn explicitly needs it."""
+    if route.module != "module-debt" or allow_single_transfer:
+        return route
+    tools = tuple(
+        tool for tool in route.tools if tool != "generate_bank_transfer_qr"
+    )
+    if tools == route.tools:
+        return route
+    return Route(
+        module=route.module,
+        tools=tools,
+        rules=route.rules,
+        confidence=route.confidence,
+    )
+
 
 def continued_route(session_key: str) -> Route | None:
     """The route that continues the session's previous module."""
@@ -804,7 +863,24 @@ def route_for_session(session_key: str, message: str, *, has_images: bool = Fals
     expense") routes to that module.
     """
     route = route_message(message, has_images=has_images)
+    continued = False
     if route.module is None and not is_lookup(message):
-        route = continued_route(session_key) or route
+        previous = continued_route(session_key)
+        if previous is not None:
+            route = previous
+            continued = True
+    if route.module == "module-debt":
+        if continued or _is_confirmation_reply(message):
+            allow_single_transfer = _LAST_SINGLE_TRANSFER_BY_SESSION.get(
+                session_key, False
+            )
+        else:
+            allow_single_transfer = wants_single_transfer_qr(message)
+            _LAST_SINGLE_TRANSFER_BY_SESSION[session_key] = allow_single_transfer
+        route = _restrict_debt_qr_tools(
+            route, allow_single_transfer=allow_single_transfer
+        )
+    else:
+        _LAST_SINGLE_TRANSFER_BY_SESSION.pop(session_key, None)
     remember_route_module(session_key, route)
     return route

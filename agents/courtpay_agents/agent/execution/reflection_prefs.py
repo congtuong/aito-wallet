@@ -21,8 +21,8 @@ from courtpay_agents.agent.preferences.store import get_prefs, patch_prefs
 _BANK_CONFIG_TOOLS: frozenset[str] = frozenset({
     "generate_bank_transfer_qr",
     "settle_all_debts",
+    "settle_all_debts_from_debtor",
     "confirm_settlement",
-    "send_bank_qr",
 })
 
 

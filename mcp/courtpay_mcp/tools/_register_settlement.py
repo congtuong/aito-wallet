@@ -29,6 +29,25 @@ async def get_my_debts_by_creditor() -> dict:
 
 
 @mcp_tool
+async def get_debts_owed_to_me() -> dict:
+    """Get what other members still owe the current member, grouped by debtor.
+
+    Only incoming obligations: pending / progressing / partially_paid
+    transfers summed by leftover amount. What the current member owes others
+    is listed by get_my_debts_by_creditor().
+
+    Returns:
+        Structured dict: {success, message, data: {total_remaining,
+        debtors: [{from_member_id, from_member_name, remaining_amount,
+        transfer_count}]}}.
+
+    Also see: settle_all_debts_from_debtor() to create one settlement QR for
+    a debtor, get_pairwise_debts() for the group's pairwise net.
+    """
+    return await settlement_tools.get_debts_owed_to_me(get_tenant_id())
+
+
+@mcp_tool
 async def settle_all_debts(
     to_member_identifier: str,
     bank_config_id: str | None = None,
@@ -61,10 +80,48 @@ async def settle_all_debts(
 
 
 @mcp_tool
+async def settle_all_debts_from_debtor(
+    from_member_identifier: str,
+    bank_config_id: str | None = None,
+) -> dict:
+    """Create ONE settlement batch and QR when a debtor owes the caller.
+
+    Use this when the user is the creditor and asks for a payment QR for a
+    member who owes them money. It settles ALL pending debts that debtor owes
+    the caller in one batch — never create one QR per transfer.
+
+    WORKFLOW: get_debts_owed_to_me → settle_all_debts_from_debtor → (debtor pays) → confirm_settlement
+    Creates or reuses an idempotent settlement batch and generates a VietQR for the total.
+
+    Args:
+        from_member_identifier: Name or UUID of the debtor (the person who
+            owes the current member).
+        bank_config_id: Optional bank config UUID to specify which bank account to use.
+            If omitted, resolves via: tenant default config → caller's bank info.
+
+    Returns:
+        Structured dict: {success, message, data: {batch_id, total_amount, transfer_count,
+        from_member_name, to_member_name, status, transfer_content, bank_name,
+        bank_account_number, bank_account_name, qr_payload}}.
+
+    Raises:
+        ValueError: If debtor not found or no pending debts exist.
+    """
+    return await settlement_tools.settle_all_debts_from_debtor(
+        get_tenant_id(), from_member_identifier, bank_config_id
+    )
+
+
+@mcp_tool
 async def confirm_settlement(batch_id: str) -> dict:
     """Creditor or admin confirms payment was received for a settlement batch.
 
-    WORKFLOW STEP: Called after the payer has transferred money via bank (following settle_all_debts).
+    WORKFLOW STEP: Only call after the user explicitly says they received the
+    money AND confirms a separate receipt preview showing the batch, payer and
+    remaining amount. NEVER call this immediately after creating a QR/batch;
+    creating the QR leaves the batch pending until the debt is paid and receipt
+    is confirmed.
+
     Marks all linked transfers as completed and recalculates both members' balances.
 
     Args:

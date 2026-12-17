@@ -32,7 +32,7 @@ function unwrapData(value: unknown): unknown {
 /**
  * Normalise both settlement tool shapes into a list of QR items:
  *
- * - `settle_all_debts` → one item in `data`
+ * - `settle_all_debts` / `settle_all_debts_from_debtor` → one item in `data`
  * - `bulk_create_net_settlements` → an array in `data.batches`
  *
  * One item = one creditor = one QR card.

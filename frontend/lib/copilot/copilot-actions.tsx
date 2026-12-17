@@ -115,6 +115,20 @@ export const COPILOT_ACTIONS: CentralizedCopilotAction[] = [
     render: (props) => <SettlementQrRenderer {...props} />,
   },
   {
+    name: 'settle_all_debts_from_debtor',
+    description: 'Settle all debts a debtor owes you in one batch with a single QR',
+    available: 'remote',
+    parameters: [
+      {
+        name: 'from_member_identifier',
+        type: 'string',
+        description: 'Name or UUID of the debtor',
+        required: true,
+      },
+    ],
+    render: (props) => <SettlementQrRenderer {...props} />,
+  },
+  {
     name: 'bulk_create_net_settlements',
     description: 'Create settlement batches and QRs for all net debts',
     available: 'remote',

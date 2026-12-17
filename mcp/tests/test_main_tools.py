@@ -18,7 +18,7 @@ EXPECTED_TOOLS = set("""
     generate_bank_transfer_qr request_payment_review approve_payment_review reject_payment_review
     list_recurring create_recurring update_recurring toggle_recurring delete_recurring execute_recurring
     get_summary get_monthly_report
-    get_my_debts_by_creditor settle_all_debts
+    get_my_debts_by_creditor get_debts_owed_to_me settle_all_debts settle_all_debts_from_debtor
     confirm_settlement cancel_settlement list_settlements get_pairwise_debts bulk_create_net_settlements
     create_transfer update_transfer list_transfers delete_transfer get_open_transfers_by_status
 """.split())

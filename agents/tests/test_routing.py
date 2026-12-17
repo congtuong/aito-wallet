@@ -412,6 +412,38 @@ def test_an_explicit_batch_confirmation_still_routes_to_debt(confirmation):
     assert "confirm_settlement" in reply.tools
 
 
+def test_person_qr_route_hides_per_transfer_qr_tool_and_keeps_it_hidden_on_confirm():
+    session = "pytest-person-qr-scope"
+
+    route = route_for_session(session, "tạo qr thanh toán cho Thuận Phát")
+    assert route.module == "module-debt"
+    assert "get_debts_owed_to_me" in route.tools
+    assert "settle_all_debts" in route.tools
+    assert "settle_all_debts_from_debtor" in route.tools
+    assert "generate_bank_transfer_qr" not in route.tools
+
+    for reply in ("oke", "xác nhận"):
+        confirmed = route_for_session(session, reply)
+        assert confirmed.module == "module-debt"
+        assert "settle_all_debts" in confirmed.tools
+        assert "settle_all_debts_from_debtor" in confirmed.tools
+        assert "generate_bank_transfer_qr" not in confirmed.tools
+
+
+@pytest.mark.parametrize("confirmation", ["oke", "xác nhận"])
+def test_explicit_single_transfer_qr_keeps_generate_tool_on_confirm(confirmation):
+    session = f"pytest-explicit-transfer-qr-scope-{confirmation}"
+    transfer_id = "d47d6db8-0a42-4f13-bb74-7457b2b3d5e2"
+
+    route = route_for_session(session, f"tạo QR cho transfer {transfer_id}")
+    assert route.module == "module-debt"
+    assert "generate_bank_transfer_qr" in route.tools
+
+    confirmed = route_for_session(session, confirmation)
+    assert confirmed.module == "module-debt"
+    assert "generate_bank_transfer_qr" in confirmed.tools
+
+
 def test_continuation_is_per_session():
     route_for_session("pytest-session-a", "", has_images=True)
 

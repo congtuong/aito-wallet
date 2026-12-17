@@ -65,6 +65,18 @@ def test_extracts_single_settlement_qr():
     assert items[0]["transfer_count"] == 2
 
 
+def test_extracts_single_settlement_qr_for_incoming_debtor_tool():
+    items = extract_qr_items(
+        "settle_all_debts_from_debtor",
+        {"success": True, "data": _settlement_data()},
+    )
+
+    assert len(items) == 1
+    assert items[0]["kind"] == "settlement"
+    assert items[0]["id"] == "b1"
+    assert items[0]["amount"] == 80000
+
+
 def test_extracts_bulk_settlement_qrs():
     items = extract_qr_items(
         "bulk_create_net_settlements",

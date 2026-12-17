@@ -95,6 +95,58 @@ async def test_paid_settlement_does_not_charge_again(expect):
     assert result["data"] == {"batch_id": BATCH, "status": "paid"}
 
 
+async def test_debts_owed_to_me_reads_owed_by_as_debtors(expect):
+    pairs = {
+        "owed": [
+            {"to_member_id": OTHER, "to_member_name": "Other", "remaining_amount": 5000, "transfer_count": 1},
+        ],
+        "owed_by": [
+            {"to_member_id": OTHER, "to_member_name": "Thuan", "remaining_amount": 130549, "transfer_count": 2},
+        ],
+    }
+    expect("GET", f"{ROOT}/settlements/all-pairs", pairs)
+    result = await main.get_debts_owed_to_me()
+    assert result["data"] == {
+        "total_remaining": 130549,
+        "debtors": [{
+            "from_member_id": OTHER, "from_member_name": "Thuan",
+            "remaining_amount": 130549, "transfer_count": 2,
+        }],
+    }
+
+
+async def test_settle_all_debts_from_debtor_creates_one_batch_qr(expect, resolve):
+    resolve("Thuan", OTHER)
+    batch = {
+        "id": BATCH, "from_member_id": OTHER, "to_member_id": ACTOR,
+        "from_member_name": "Thuan", "to_member_name": "An",
+        "total_amount": 130549, "transfer_count": 3, "status": "pending",
+    }
+    expect(
+        "POST", f"{ROOT}/settlements",
+        {
+            "batch": batch,
+            "transfer_content": "BM-batch",
+            "qr_payload": "EMV-BATCH",
+            "bank_details": {
+                "bank_name": "MBBank", "bank_bin": "970422",
+                "bank_account_number": "0346577886", "bank_account_name": "AN",
+            },
+        },
+        body={"from_member_id": OTHER, "to_member_id": ACTOR},
+    )
+    result = await main.settle_all_debts_from_debtor("Thuan")
+    assert result["success"] is True
+    assert result["data"] == {
+        "batch_id": BATCH, "from_member_id": OTHER, "to_member_id": ACTOR,
+        "from_member_name": "Thuan", "to_member_name": "An",
+        "total_amount": 130549, "transfer_count": 3, "status": "pending",
+        "transfer_content": "BM-batch", "bank_name": "MBBank", "bank_bin": "970422",
+        "bank_account_number": "0346577886", "bank_account_name": "AN",
+        "qr_payload": "EMV-BATCH",
+    }
+
+
 async def test_simplified_debts_use_net_not_gross_amounts(expect):
     pairs = [{"net_amount": 3000, "gross_amount": 7000}, {"net_amount": 900, "gross_amount": 1200}]
     expect("GET", f"{ROOT}/settlements/simplified", pairs)

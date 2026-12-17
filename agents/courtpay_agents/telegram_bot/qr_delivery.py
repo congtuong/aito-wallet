@@ -93,7 +93,7 @@ def extract_qr_items(tool_name: str, result: Any) -> list[dict]:
                 items.append(item)
         return items
 
-    if tool_name == "settle_all_debts" or "batch_id" in data:
+    if tool_name in ("settle_all_debts", "settle_all_debts_from_debtor") or "batch_id" in data:
         item = _item(
             "settlement", data, id_key="batch_id", amount_key="total_amount"
         )

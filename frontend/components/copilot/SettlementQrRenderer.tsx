@@ -86,7 +86,7 @@ function SettlementQrCard({ item }: { item: SettlementQrItem }) {
  * QR cards for settlement batches.
  *
  * Handles both shapes:
- * - `settle_all_debts` → one creditor / one card
+ * - `settle_all_debts` / `settle_all_debts_from_debtor` → one creditor / one card
  * - `bulk_create_net_settlements` → one card per creditor
  *
  * "Settle Bob and Alice" therefore renders two captioned QR cards, each

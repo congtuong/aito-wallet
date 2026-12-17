@@ -274,8 +274,9 @@ def _write_confirmation_block(name: str, agent: Any) -> dict | None:
         return None
     return _failure_envelope(
         "Chua có xác nhan cua nguoi dung cho thao tác ghi này. "
-        "Trình bày ro ban ghi se tao, thông tin nào được ghi và hỏi user "
-        "xác nhận trước khi gọi lại tool ghi."
+        "Đây KHÔNG phải lỗi tạm thời: KHÔNG gọi lại tool ghi trong lượt này. "
+        "Hãy trả lời bằng bản xem xác nhận (hành động, thông tin record sẽ ghi) "
+        "và hỏi user xác nhận; chỉ gọi tool ghi ở lượt sau khi user trả lời."
     )
 
 

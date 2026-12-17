@@ -88,11 +88,13 @@ async def _prepare_run_core(
     session_id: str,
     messages: list[Any],
     base_state: dict[str, Any] | None = None,
+    gate_messages: list[Any] | None = None,
 ) -> tuple[list[Any], dict[str, Any], ExecutionState, TaskPlan | None]:
     """Core preparation logic shared by AGUI and chat routes.
 
-    Returns:
-        Tuple of (prepared_messages, session_state, execution_state, task_plan)
+    ``gate_messages`` may carry the full visible transcript for the write
+    confirmation gate when the transport only sends the current user message
+    to the model (Agno supplies the real session history).
     """
     base_state = _coerce_state_dict(base_state)
     execution_state = await load_execution_state(
@@ -110,11 +112,13 @@ async def _prepare_run_core(
     # tool. Stored on the agent object (not session_state) so it neither
     # leaks into the prompt nor persists across turns.
     pending = execution_state.pending_action
+    confirmation_messages = gate_messages if gate_messages is not None else messages
     has_confirmation_pending = (
         pending is not None and pending.type == PendingActionType.CONFIRMATION
     )
     confirmed = is_write_confirmation(user_intent) and (
-        has_confirmation_pending or _previous_assistant_wrote_preview(messages)
+        has_confirmation_pending
+        or _previous_assistant_wrote_preview(confirmation_messages)
     )
     setattr(agent, "_write_confirmed", confirmed)
     task_plan = execution_state.task_plan
@@ -164,6 +168,8 @@ async def prepare_chat_run(
     agent: Agent,
     session_id: str,
     messages: list[Any],
+    *,
+    gate_messages: list[Any] | None = None,
 ) -> tuple[list[Any], dict[str, Any], ExecutionState, TaskPlan | None]:
     """Prepare messages and session state for chat/Telegram agent runs.
 
@@ -174,6 +180,7 @@ async def prepare_chat_run(
         session_id=session_id,
         messages=messages,
         base_state=None,
+        gate_messages=gate_messages,
     )
 
 

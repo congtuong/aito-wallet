@@ -657,6 +657,13 @@ def test_write_confirmation_parser_rejects_negation_and_questions():
 
     assert is_write_confirmation("ok xác nhận") is True
     assert is_write_confirmation("ok, xác nhận") is True
+    assert is_write_confirmation("có") is True
+    assert is_write_confirmation("co") is True
+    assert is_write_confirmation("có nha") is True
+    assert is_write_confirmation("có chứ") is True
+    assert is_write_confirmation("oke") is True
+    assert is_write_confirmation("đc") is True
+    assert is_write_confirmation("tôi có câu hỏi khác") is False
     assert is_write_confirmation("xác nhận tạo expense") is True
     assert is_write_confirmation("tôi đồng ý") is True
     assert is_write_confirmation("tôi xác nhận") is True

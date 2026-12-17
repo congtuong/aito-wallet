@@ -105,6 +105,7 @@ class _ResolvedMessageContext(NamedTuple):
     agno_session_id: str
     session_messages: Any
     session_id: str | None
+    user_content: str
 
 class _TelegramRunState:
     """Mutable state shared by the agent stream consumer and its error handler."""
@@ -251,6 +252,7 @@ async def _resolve_message_context(
         agno_session_id=agno_session_id,
         session_messages=session_messages,
         session_id=session_id,
+        user_content=user_content,
     )
 
 async def _create_agent_for_run(
@@ -288,6 +290,38 @@ async def _create_agent_for_run(
         break
 
     return agent
+
+async def _agno_has_history(
+    agent,
+    session_id: str,
+    user_id: str | None,
+) -> bool:
+    """Whether this sender's Agno session read will inject prior runs.
+
+    A Telegram group shares one app session id across linked members, while
+    Agno scopes session reads by ``user_id``. The sender who created the Agno
+    session row gets its full run history (tool calls, results, reasoning);
+    another linked sender can get a miss. Detect that scoped read so callers
+    can fall back to the shared app transcript only on a miss, never on a hit.
+    """
+    from agno.agent import Agent
+    from agno.db.base import SessionType
+
+    if isinstance(agent, Agent):
+        session = await agent.db.get_session(
+            session_id=session_id,
+            session_type=SessionType.AGENT,
+            user_id=user_id,
+            runs_limit=1,
+        )
+    else:
+        # Test doubles expose aget_session; production agents read the DB
+        # directly with a bounded one-run query instead of full history.
+        session = await agent.aget_session(
+            session_id=session_id,
+            user_id=user_id,
+        )
+    return bool(session and getattr(session, "runs", None))
 
 async def _log_agno_precheck(agno_session_id: str) -> None:
     """Pre-check: try to read the Agno session directly to verify DB access."""
@@ -566,16 +600,34 @@ async def _set_completion_reaction(update: Update) -> None:
             pass
 
 def _build_agno_messages(
-    session_messages, user_text: str, images: list[Image] | None
+    user_text: str,
+    images: list[Image] | None,
+    *,
+    session_messages: list[dict] | None = None,
+    include_app_history: bool = False,
 ) -> list[Message]:
-    """The conversation history, with the photo payload attached."""
-    # Build explicit message history from app's session store so Agno DB
-    # failures don't erase conversation context.
-    agno_messages = deps.build_agno_messages_from_session(session_messages)
-    if images and agno_messages and agno_messages[-1].role == "user":
-        # Replace annotated text with original text + actual image payload
-        agno_messages[-1] = Message(role="user", content=user_text, images=images)
-    return agno_messages
+    """Build the model input for one turn.
+
+    The app session table stores a text-only transcript for the session UI.
+    Usually Agno's session DB owns prior history (with tool calls, tool
+    results and reasoning) and only the current turn is sent. When Agno's
+    scoped session read misses (for example another linked member in a shared
+    Telegram group), the shared text transcript is the fallback so the model
+    keeps conversation context without duplicating a hit.
+    """
+    if include_app_history and isinstance(session_messages, list) and session_messages:
+        messages = deps.build_agno_messages_from_session(session_messages)
+        if messages:
+            if images and messages[-1].role == "user":
+                messages[-1] = Message(
+                    role="user",
+                    content=messages[-1].content,
+                    images=images,
+                )
+            return messages
+    if images:
+        return [Message(role="user", content=user_text, images=images)]
+    return [Message(role="user", content=user_text)]
 
 
 async def _send_qr_photos(
@@ -697,15 +749,29 @@ async def _process_user_message(
         has_images=bool(images),
     )
 
+    agno_has_history = await _agno_has_history(
+        agent,
+        message_context.agno_session_id,
+        message_context.user_id,
+    )
     agno_messages = _build_agno_messages(
-        message_context.session_messages, user_text, images
+        message_context.user_content,
+        images,
+        session_messages=message_context.session_messages,
+        include_app_history=not agno_has_history,
+    )
+    gate_messages = deps.build_agno_messages_from_session(
+        message_context.session_messages
     )
 
-    # Code-enforced task planning: inject active task into messages
+    # Code-enforced task planning: inject active task into messages. On an
+    # Agno hit only the current turn goes to the model; on a miss the shared
+    # app transcript above is the fallback context.
     prepared_messages, session_state, _, task_plan = await deps.prepare_chat_run(
         agent=agent,
         session_id=message_context.session_id,
         messages=agno_messages,
+        gate_messages=gate_messages,
     )
     arun_kwargs = {"stream": True, "stream_events": True, "session_state": session_state}
 

@@ -6,12 +6,20 @@ stream.
 
 from agno.models.message import Message
 from typing import Any
+import ast
 import asyncio
-
+import json
+import re
 from courtpay_agents.telegram_bot.dependencies import deps
 import logging
 
 logger = logging.getLogger("courtpay_agents.telegram_bot.handlers")
+
+# Fallback for a dict repr that ``ast.literal_eval`` cannot parse (for example
+# a nested UUID/date object). The gate/MCP envelopes put ``success`` first.
+_PYTHON_REPR_FAILURE = re.compile(
+    r"""^\{\s*['"]success['"]\s*:\s*False\b"""
+)
 
 def _user_facing_error_text(
     error: Exception,
@@ -115,8 +123,35 @@ async def _iterate_agent_stream(agent, messages: list[Message], arun_kwargs: dic
                 logger.warning("Failed to close timed out agent stream: %s", close_error, exc_info=True)
 
 def _is_error_tool_result(result: Any) -> bool:
-    """True when a finished tool call carries an error-like result."""
+    """True when a finished tool call carries an error-like result.
+
+    MCP tools return the ``{success: false, message: ...}`` envelope; Agno
+    streams that as either a dict or a JSON string depending on the tool, so
+    both shapes must be recognized. Without this a blocked/failed call was
+    shown as "✅ Thành công" in the Telegram progress log.
+    """
     if result is None:
         return False
-    res_str = str(result).strip()
-    return res_str.lower().startswith("error") or res_str.lower().startswith("exception")
+    parsed = result
+    if isinstance(result, str):
+        stripped = result.strip()
+        try:
+            parsed = json.loads(stripped)
+        except (ValueError, TypeError):
+            parsed = None
+            if stripped.startswith("{"):
+                # Agno streams dict results with ``str(result)`` (Python
+                # repr: single quotes, False/None), not JSON.
+                try:
+                    parsed = ast.literal_eval(stripped)
+                except (ValueError, SyntaxError):
+                    parsed = None
+            if parsed is None:
+                if _PYTHON_REPR_FAILURE.match(stripped):
+                    return True
+                return stripped.lower().startswith(("error", "exception"))
+    if isinstance(parsed, dict):
+        if parsed.get("success") is False:
+            return True
+        return bool(parsed.get("error"))
+    return False

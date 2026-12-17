@@ -259,13 +259,17 @@ def is_continuation(message: str) -> bool:
 # instead of letting any confirmation word pull the turn to another module.
 # An explicit "xác nhận batch" / "xác nhận settlement" keeps its debt route.
 _CONFIRM_TOKEN = (
-    r"(?:ok|okay|okey|u|uh|yes|yep|vang|duoc|dong y|dung roi|dung|"
+    r"(?:ok|okay|okey|oke|okie|u|uh|yes|yep|vang|duoc|dc|dong y|dung roi|dung|"
     r"chinh xac|xac nhan|chap nhan|lam di|tiep tuc|chac chan)"
 )
 _CONFIRM_SUBJECT = r"(?:(?:toi|minh|em|anh|chi|tui)\s+)?"
+# A bare "có" is the shortest Vietnamese yes. It is allowed only as the whole
+# reply (plus fillers), never as a prefix, so "tôi có câu hỏi khác" is not
+# mistaken for a confirmation.
+_SHORT_AFFIRMATION = r"(?:co|uh)"
 _BARE_CONFIRMATION_PATTERN = re.compile(
-    rf"^{_CONFIRM_SUBJECT}{_CONFIRM_TOKEN}"
-    rf"(?:\s+(?:{_CONFIRM_TOKEN}|nhe|nha|luon|roi|vay|do|day))*$"
+    rf"^{_CONFIRM_SUBJECT}(?:{_CONFIRM_TOKEN}|{_SHORT_AFFIRMATION})"
+    rf"(?:\s+(?:{_CONFIRM_TOKEN}|{_SHORT_AFFIRMATION}|nhe|nha|luon|roi|vay|do|day|chu|a|ha|nhi))*$"
 )
 _CONFIRM_START_PATTERN = re.compile(
     rf"^{_CONFIRM_SUBJECT}{_CONFIRM_TOKEN}(?:\s|$)"

@@ -164,6 +164,138 @@ async def test_handle_text_message_linked_user(mock_update, mock_context, tenant
 
 
 @pytest.mark.asyncio
+async def test_handle_text_message_sends_only_current_turn_to_agent(
+    mock_update, mock_context, tenant_id, member_id
+):
+    """Prior turns come from Agno's session DB, not the text-only app transcript."""
+    mock_update.message.text = "xác nhận"
+    mock_update.message.reply_text = AsyncMock()
+    mock_update.message.set_reaction = AsyncMock()
+
+    active_session_id = uuid.uuid4()
+    member_info = {
+        "id": member_id,
+        "tenant_id": tenant_id,
+        "member_name": "Test User",
+        "link": MagicMock(active_session_id=active_session_id),
+    }
+    history = [
+        {"role": "user", "content": "tạo bill 200k"},
+        {
+            "role": "assistant",
+            "content": "Mình sẽ thêm Eve với SĐT 0901112222. Bạn xác nhận thêm không?",
+        },
+        {"role": "user", "content": "xác nhận"},
+    ]
+
+    with patch("courtpay_agents.telegram_bot.handlers.get_linked_member", return_value=member_info), \
+         patch("courtpay_agents.telegram_bot.handlers.create_agent") as mock_create_agent, \
+         patch("courtpay_agents.telegram_bot.handlers.get_or_create_session") as mock_get_session, \
+         patch("courtpay_agents.telegram_bot.handlers.append_session_message") as mock_append, \
+         patch("courtpay_agents.database.get_db") as mock_get_db, \
+         patch("courtpay_agents.agent.db.get_agno_db") as mock_get_agno_db:
+        mock_get_db.side_effect = lambda: _stream_chunks(AsyncMock())
+
+        mock_session = MagicMock()
+        mock_session.id = active_session_id
+        mock_session.messages = history
+        mock_get_session.return_value = mock_session
+        mock_append.return_value = history
+
+        mock_agent = _make_mock_agent()
+        mock_agent.session_id = str(active_session_id)
+        mock_agent._cached_session = None
+        mock_agent.aget_session = AsyncMock(return_value=SimpleNamespace(runs=[object()]))
+        mock_agent.arun = MagicMock(return_value=_stream_chunks())
+        mock_create_agent.return_value = mock_agent
+        mock_get_agno_db.return_value = AsyncMock(
+            get_session=AsyncMock(return_value=None)
+        )
+
+        await handle_text_message(mock_update, mock_context)
+
+    call_kwargs = mock_agent.arun.call_args.kwargs
+    sent_messages = call_kwargs["input"]
+    assert [(message.role, message.content) for message in sent_messages] == [
+        ("user", "xác nhận")
+    ]
+    # The write gate still sees the previous assistant preview from app history.
+    assert mock_agent._write_confirmed is True
+
+
+@pytest.mark.asyncio
+async def test_handle_text_message_group_sender_b_uses_shared_transcript_on_agno_miss(
+    mock_update, mock_context, tenant_id, member_id
+):
+    """A shared Telegram group keeps context when Agno's scoped session read misses.
+
+    Agno scopes session reads by user_id, so sender B does not load the row
+    created by sender A. In that miss case, pass the shared app transcript once;
+    on a hit, only the current turn is sent.
+    """
+    mock_update.effective_chat.type = "group"
+    mock_update.message.text = "@testbot xác nhận"
+    mock_context.bot.username = "testbot"
+    mock_update.message.reply_text = AsyncMock()
+    mock_update.message.set_reaction = AsyncMock()
+
+    active_session_id = uuid.uuid4()
+    member_info = {
+        "id": member_id,
+        "tenant_id": tenant_id,
+        "member_name": "Sender B",
+        "link": MagicMock(active_session_id=active_session_id, user_id="user-b"),
+    }
+    history = [
+        {"role": "user", "content": "tạo bill 200k"},
+        {
+            "role": "assistant",
+            "content": "Mình sẽ thêm Eve với SĐT 0901112222. Bạn xác nhận thêm không?",
+        },
+        {"role": "user", "content": "xác nhận"},
+    ]
+
+    with patch("courtpay_agents.telegram_bot.handlers.get_linked_member", return_value=member_info), \
+         patch("courtpay_agents.telegram_bot.handlers.create_agent") as mock_create_agent, \
+         patch("courtpay_agents.telegram_bot.handlers.get_or_create_session") as mock_get_session, \
+         patch("courtpay_agents.telegram_bot.handlers.append_session_message") as mock_append, \
+         patch("courtpay_agents.database.get_db") as mock_get_db, \
+         patch("courtpay_agents.agent.db.get_agno_db") as mock_get_agno_db:
+        mock_get_db.side_effect = lambda: _stream_chunks(AsyncMock())
+
+        mock_session = MagicMock()
+        mock_session.id = active_session_id
+        mock_session.messages = history
+        mock_get_session.return_value = mock_session
+        mock_append.return_value = history
+
+        mock_agent = _make_mock_agent()
+        mock_agent.session_id = str(active_session_id)
+        mock_agent._cached_session = None
+        mock_agent.aget_session = AsyncMock(return_value=None)
+        mock_agent.arun = MagicMock(return_value=_stream_chunks())
+        mock_create_agent.return_value = mock_agent
+        mock_get_agno_db.return_value = AsyncMock(
+            get_session=AsyncMock(return_value=None)
+        )
+
+        await handle_text_message(mock_update, mock_context)
+
+    call_kwargs = mock_agent.arun.call_args.kwargs
+    sent_messages = call_kwargs["input"]
+    assert [(message.role, message.content) for message in sent_messages] == [
+        ("user", "tạo bill 200k"),
+        (
+            "assistant",
+            "Mình sẽ thêm Eve với SĐT 0901112222. Bạn xác nhận thêm không?",
+        ),
+        ("user", "xác nhận"),
+    ]
+    assert mock_agent._write_confirmed is True
+    mock_agent.aget_session.assert_awaited_once()
+
+
+@pytest.mark.asyncio
 async def test_handle_text_message_unlinked_user(mock_update, mock_context):
     """Test text message handler for unlinked user returns error."""
     mock_update.message.text = "Hello"

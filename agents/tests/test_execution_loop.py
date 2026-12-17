@@ -6,7 +6,9 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 from ag_ui.core import RunAgentInput
 
-from courtpay_agents.agent.execution.loop import prepare_agent_run
+from agno.models.message import Message
+
+from courtpay_agents.agent.execution.loop import prepare_agent_run, prepare_chat_run
 from courtpay_agents.agent.agui.utils import convert_agui_messages_to_agno_messages
 
 
@@ -24,6 +26,58 @@ def _make_run_input(*, state: dict, content: str = "đồng ý") -> RunAgentInpu
             "forwardedProps": {},
         }
     )
+
+
+@pytest.mark.asyncio
+async def test_prepare_chat_run_uses_gate_history_for_write_confirmation() -> None:
+    """A transport may send only the current turn while gating from app history."""
+    agent = Mock()
+    agent.aget_session = AsyncMock(
+        return_value=SimpleNamespace(session_data={"session_state": {}})
+    )
+    current = [Message(role="user", content="xác nhận")]
+    gate = [
+        Message(role="user", content="tạo bill"),
+        Message(
+            role="assistant",
+            content="Mình sẽ tạo expense 200.000 VND. Bạn xác nhận tạo không?",
+        ),
+        Message(role="user", content="xác nhận"),
+    ]
+
+    prepared, _, _, _ = await prepare_chat_run(
+        agent, "thread-123", current, gate_messages=gate
+    )
+
+    assert agent._write_confirmed is True
+    assert prepared[-1].role == "user"
+    assert prepared[-1].content == "xác nhận"
+    assert all(message.role != "assistant" for message in prepared)
+
+
+@pytest.mark.asyncio
+async def test_prepare_chat_run_treats_short_co_as_confirmed_write() -> None:
+    """The chat log's exact reply "có" must pass the write gate."""
+    agent = Mock()
+    agent.aget_session = AsyncMock(
+        return_value=SimpleNamespace(session_data={"session_state": {}})
+    )
+    current = [Message(role="user", content="có")]
+    gate = [
+        Message(role="user", content="tạo QR cho Thuận Phát"),
+        Message(
+            role="assistant",
+            content=(
+                "Thuận Phát Trần Nguyễn đang nợ bạn 130,549 VND. "
+                "Bạn xác nhận tạo mã QR thanh toán không?"
+            ),
+        ),
+        Message(role="user", content="có"),
+    ]
+
+    await prepare_chat_run(agent, "thread-123", current, gate_messages=gate)
+
+    assert agent._write_confirmed is True
 
 
 @pytest.mark.asyncio

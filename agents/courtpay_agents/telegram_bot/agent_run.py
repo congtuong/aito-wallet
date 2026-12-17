@@ -760,10 +760,6 @@ async def _process_user_message(
         session_messages=message_context.session_messages,
         include_app_history=not agno_has_history,
     )
-    gate_messages = deps.build_agno_messages_from_session(
-        message_context.session_messages
-    )
-
     # Code-enforced task planning: inject active task into messages. On an
     # Agno hit only the current turn goes to the model; on a miss the shared
     # app transcript above is the fallback context.
@@ -771,7 +767,6 @@ async def _process_user_message(
         agent=agent,
         session_id=message_context.session_id,
         messages=agno_messages,
-        gate_messages=gate_messages,
     )
     arun_kwargs = {"stream": True, "stream_events": True, "session_state": session_state}
 

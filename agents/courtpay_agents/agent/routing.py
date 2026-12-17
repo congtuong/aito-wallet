@@ -254,44 +254,6 @@ def is_continuation(message: str) -> bool:
     return bool(CONTINUATION_PATTERN.match(text))
 
 
-# A reply that only confirms the pending preview ("xác nhận", "ok xác nhận",
-# "đồng ý", "đúng rồi"). It must keep the module of the preview it answers
-# instead of letting any confirmation word pull the turn to another module.
-# An explicit "xác nhận batch" / "xác nhận settlement" keeps its debt route.
-_CONFIRM_TOKEN = (
-    r"(?:ok|okay|okey|oke|okie|u|uh|yes|yep|vang|duoc|dc|dong y|dung roi|dung|"
-    r"chinh xac|xac nhan|chap nhan|lam di|tiep tuc|chac chan)"
-)
-_CONFIRM_SUBJECT = r"(?:(?:toi|minh|em|anh|chi|tui)\s+)?"
-# A bare "có" is the shortest Vietnamese yes. It is allowed only as the whole
-# reply (plus fillers), never as a prefix, so "tôi có câu hỏi khác" is not
-# mistaken for a confirmation.
-_SHORT_AFFIRMATION = r"(?:co|uh)"
-_BARE_CONFIRMATION_PATTERN = re.compile(
-    rf"^{_CONFIRM_SUBJECT}(?:{_CONFIRM_TOKEN}|{_SHORT_AFFIRMATION})"
-    rf"(?:\s+(?:{_CONFIRM_TOKEN}|{_SHORT_AFFIRMATION}|nhe|nha|luon|roi|vay|do|day|chu|a|ha|nhi))*$"
-)
-_CONFIRM_START_PATTERN = re.compile(
-    rf"^{_CONFIRM_SUBJECT}{_CONFIRM_TOKEN}(?:\s|$)"
-)
-_CONFIRM_EXACT_PATTERN = re.compile(
-    r"^(?:(?:toi|minh|em|anh|chi|tui)\s+)?(?:"
-    r"xong(?:\s+(?:roi|nhe|nha|di|luon|vay|do))*"
-    r"|(?:da\s+)?(?:chuyen|gui)(?:\s+(?:roi|nhe|nha|luon|vay|do))*"
-    r"|(?:tao|them|dong|chay|xoa|duyet|gui)(?:\s+(?:di|luon|roi|nhe|nha|ngay)){1,2}"
-    r")$"
-)
-_REJECTION_PATTERN = re.compile(
-    r"(^|\s)(khong|huy|cancel|stop|khoi|thoi|tu choi|chua)(\s|$)"
-    r"|(^|\s)dung lai(\s|$)"
-)
-# Accented negatives must be caught before normalize() strips diacritics:
-# "đừng" folds to "dung", which is also the affirmative token "đúng".
-_RAW_NEGATIVE_PATTERN = re.compile(
-    r"(?:^|[\s,.;:!?])(đừng|dừng|không|chưa|hủy|huỷ|từ\s+chối|chưa\s+nhận)"
-    r"(?=$|[\s,.;:!?])",
-    re.IGNORECASE,
-)
 # A draft-preview question whose draft values may stay in a tool-less reply.
 # The confirmation form requires "không?" at the end; the action question
 # carries a write verb right after "Bạn (muốn) ...?" (for example
@@ -314,50 +276,6 @@ WRITE_INTENT_PATTERN = re.compile(
     r"mo lai|huy|duyet|tu choi|xac nhan|gui|tam dung|bat lai|khoi phuc|"
     r"vote|bo phieu|dang ky|tra no|thanh toan|settle|tao lai)(\s|$)"
 )
-
-
-def is_bare_confirmation(message: str) -> bool:
-    """True for a short reply that only confirms the previous preview.
-
-    Explicit debt references ("xác nhận batch", "xác nhận chuyển khoản")
-    are not bare: they keep their own module route.
-    """
-    text = normalize(message)
-    if not text or len(text) > 40 or len(text.split()) > 6:
-        return False
-    if any(
-        marker in text
-        for marker in ("batch", "settlement", "settle", "transfer", "chuyen khoan", "qr")
-    ):
-        return False
-    return bool(_BARE_CONFIRMATION_PATTERN.match(text))
-
-
-def is_write_confirmation(message: str) -> bool:
-    """True when the user affirmatively confirmed the previous draft.
-
-    Used by the code-level write gate: a write tool is refused unless the
-    current user message is a confirmation (or is a clear action from a
-    direct request in tests/legacy flows without the gate attribute).
-    """
-    raw = message
-    text = normalize(raw)
-    if not text or len(text) > 80 or len(text.split()) > 12:
-        return False
-    if "?" in raw:
-        return False
-    if _RAW_NEGATIVE_PATTERN.search(raw):
-        return False
-    clean = re.sub(r"[,.;:!]+", " ", text).strip()
-    if _REJECTION_PATTERN.search(clean):
-        return False
-    if is_lookup(raw):
-        return False
-    if _BARE_CONFIRMATION_PATTERN.match(clean):
-        return True
-    if _CONFIRM_EXACT_PATTERN.match(clean):
-        return True
-    return bool(_CONFIRM_START_PATTERN.match(clean))
 
 
 def is_write_preview(content: str | None) -> bool:
@@ -850,22 +768,15 @@ def remember_route_module(session_key: str, route: Route) -> None:
 def route_for_session(session_key: str, message: str, *, has_images: bool = False) -> Route:
     """Route a message in the context of its session.
 
-    A bare confirmation ("xác nhận", "ok xác nhận") continues the module of
-    the turn it answers. An explicit debt confirmation ("xác nhận batch",
-    "xác nhận settlement") still routes to debt; a confirmation that names a
-    module action ("xác nhận tạo expense") routes to that module.
-
     A message the router cannot place continues the conversation: keep the
     module of the turn it belongs to, so a follow-up keeps that module's write
     tools. A lookup is not a continuation - "danh sách thành viên?" after a
     bill is a question, not a request to write.
-    """
-    if is_bare_confirmation(message):
-        route = continued_route(session_key)
-        if route is not None:
-            remember_route_module(session_key, route)
-            return route
 
+    Explicit debt references ("xác nhận batch", "xác nhận settlement") still
+    route to debt; a confirmation that names a module action ("xác nhận tạo
+    expense") routes to that module.
+    """
     route = route_message(message, has_images=has_images)
     if route.module is None and not is_lookup(message):
         route = continued_route(session_key) or route

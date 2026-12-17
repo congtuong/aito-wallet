@@ -219,8 +219,6 @@ async def test_handle_text_message_sends_only_current_turn_to_agent(
     assert [(message.role, message.content) for message in sent_messages] == [
         ("user", "xác nhận")
     ]
-    # The write gate still sees the previous assistant preview from app history.
-    assert mock_agent._write_confirmed is True
 
 
 @pytest.mark.asyncio
@@ -291,7 +289,6 @@ async def test_handle_text_message_group_sender_b_uses_shared_transcript_on_agno
         ),
         ("user", "xác nhận"),
     ]
-    assert mock_agent._write_confirmed is True
     mock_agent.aget_session.assert_awaited_once()
 
 

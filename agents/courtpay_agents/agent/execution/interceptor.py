@@ -257,29 +257,6 @@ def _is_read_tool(name: str) -> bool:
     return name in READ_ONLY_TOOLS
 
 
-_SAFE_DELIVERY_TOOLS = frozenset({"send_message", "send_photo", "send_bank_qr"})
-
-
-def _write_confirmation_block(name: str, agent: Any) -> dict | None:
-    """Refuse a write tool unless this turn is a user-confirmed write turn.
-
-    The flag is set per turn in ``execution/loop.py`` before the agent runs.
-    A missing attribute means the hook is being invoked directly (unit tests
-    or legacy callers) and is allowed; real agent runs always set it.
-    """
-    if _is_read_tool(name) or name in _SAFE_DELIVERY_TOOLS:
-        return None
-    confirmed = getattr(agent, "_write_confirmed", None)
-    if not isinstance(confirmed, bool) or confirmed:
-        return None
-    return _failure_envelope(
-        "Chua có xác nhan cua nguoi dung cho thao tác ghi này. "
-        "Đây KHÔNG phải lỗi tạm thời: KHÔNG gọi lại tool ghi trong lượt này. "
-        "Hãy trả lời bằng bản xem xác nhận (hành động, thông tin record sẽ ghi) "
-        "và hỏi user xác nhận; chỉ gọi tool ghi ở lượt sau khi user trả lời."
-    )
-
-
 def _duplicate_envelope(name: str) -> dict:
     return _failure_envelope(
         f"Đã gọi {name} với đúng tham số này trong lượt hiện tại. "
@@ -308,12 +285,6 @@ async def intercept_tool_result(
     is_read = _is_read_tool(name)
     if is_read and ledger is not None and fingerprint in ledger:
         return _duplicate_envelope(name)
-
-    # Confirmation gate: writes require a user-confirmed turn. Placed before
-    # preflight so an unconfirmed call never reaches validation/retry logic.
-    confirmation_error = _write_confirmation_block(name, agent)
-    if confirmation_error is not None:
-        return confirmation_error
 
     # Pre-flight: cash-out tools must be well-formed BEFORE the tool runs.
     # Skill-level rules apply, but this is the LLM-proof safety net.

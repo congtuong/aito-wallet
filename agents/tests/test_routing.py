@@ -652,37 +652,6 @@ def test_a_write_request_phrased_as_a_question_keeps_its_write_tools():
     assert "create_expense" in route.tools
 
 
-def test_write_confirmation_parser_rejects_negation_and_questions():
-    from courtpay_agents.agent.routing import is_write_confirmation
-
-    assert is_write_confirmation("ok xác nhận") is True
-    assert is_write_confirmation("ok, xác nhận") is True
-    assert is_write_confirmation("có") is True
-    assert is_write_confirmation("co") is True
-    assert is_write_confirmation("có nha") is True
-    assert is_write_confirmation("có chứ") is True
-    assert is_write_confirmation("oke") is True
-    assert is_write_confirmation("đc") is True
-    assert is_write_confirmation("tôi có câu hỏi khác") is False
-    assert is_write_confirmation("xác nhận tạo expense") is True
-    assert is_write_confirmation("tôi đồng ý") is True
-    assert is_write_confirmation("tôi xác nhận") is True
-    assert is_write_confirmation("tạo đi") is True
-    assert is_write_confirmation("thêm đi") is True
-    assert is_write_confirmation("đóng luôn") is True
-    assert is_write_confirmation("xong") is True
-    assert is_write_confirmation("đã chuyển rồi") is True
-    assert is_write_confirmation("không đồng ý") is False
-    assert is_write_confirmation("ok, không!") is False
-    assert is_write_confirmation("đừng tạo") is False
-    assert is_write_confirmation("dừng") is False
-    assert is_write_confirmation("dừng lại") is False
-    assert is_write_confirmation("chưa") is False
-    assert is_write_confirmation("từ chối") is False
-    assert is_write_confirmation("hủy đi") is False
-    assert is_write_confirmation("xác nhận?") is False
-
-
 def test_write_preview_recognizes_documented_questions():
     from courtpay_agents.agent.routing import is_write_preview
 

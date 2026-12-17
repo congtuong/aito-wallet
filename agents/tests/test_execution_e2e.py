@@ -58,8 +58,11 @@ async def test_execution_state_survives_confirm_resume_then_clears() -> None:
 
     assert resumed.execution_state.pending_action is not None
     assert resumed.execution_state.pending_action.reason == "missing_members"
-    assert "Latest user reply signal: confirmed" in resumed.messages[-1].content
-    assert "execute the saved plan now" in resumed.messages[-1].content.lower()
+    resumed_content = resumed.messages[-1].content
+    assert "Pending execution state" in resumed_content
+    assert '"members":["Gina"]' in resumed_content
+    assert "Latest user reply signal" not in resumed_content
+    assert "execute the saved plan now" not in resumed_content.lower()
 
     # Turn 3: after the agent completes, execution_state is cleared.
     session_state_store = merge_session_state_update(
@@ -121,8 +124,9 @@ async def test_mock_conversation_missing_member_approval_flow() -> None:
     assert resumed.execution_state.pending_action is not None
     assert resumed.execution_state.pending_action.payload["members"] == ["Gina", "Kevin"]
     resumed_content = resumed.messages[-1].content.lower()
-    assert "latest user reply signal: confirmed" in resumed_content
-    assert "execute the saved plan now" in resumed_content
+    assert "pending execution state" in resumed_content
+    assert "latest user reply signal" not in resumed_content
+    assert "execute the saved plan now" not in resumed_content
     assert "saturday badminton session" in resumed_content
     assert '"members":["gina","kevin"]' in resumed_content
 
@@ -135,6 +139,40 @@ async def test_mock_conversation_missing_member_approval_flow() -> None:
 
     assert follow_up.execution_state.pending_action is None
     assert "pending execution state" not in follow_up.messages[-1].content.lower()
+
+
+@pytest.mark.asyncio
+async def test_pending_confirmation_refusal_is_not_rendered_as_consent() -> None:
+    """A refusal must reach the model as neutral pending context, never as consent."""
+    session_state_store: dict = {"tenant_id": "tenant-123"}
+
+    agent = Mock()
+    agent.aget_session = AsyncMock(
+        side_effect=lambda session_id=None: SimpleNamespace(
+            session_data={"session_state": session_state_store.copy()}
+        )
+    )
+
+    session_state_store = merge_session_state_update(
+        session_state_store,
+        build_pending_action_update(
+            action_type=PendingActionType.CONFIRMATION,
+            reason="missing_members",
+            payload={"members": ["Gina"]},
+        ),
+    )
+
+    refused = await prepare_agent_run(agent, _make_run_input("chưa đồng ý"))
+
+    content = refused.messages[-1].content
+    assert "Pending execution state" in content
+    assert "chưa đồng ý" in content
+    assert '"members":["Gina"]' in content
+    assert "Latest user reply signal" not in content
+    assert "execute the saved plan now" not in content.lower()
+    assert "confirmed" not in content.lower()
+    assert "rejected" not in content.lower()
+    assert refused.execution_state.pending_action is not None
 
 
 @pytest.mark.asyncio
@@ -159,7 +197,8 @@ async def test_prepare_agent_run_does_not_treat_old_confirmation_as_new_pending_
     )
 
     resumed = await prepare_agent_run(agent, _make_run_input("đồng ý"))
-    assert "latest user reply signal: confirmed" in resumed.messages[-1].content.lower()
+    assert "pending execution state" in resumed.messages[-1].content.lower()
+    assert "latest user reply signal" not in resumed.messages[-1].content.lower()
 
     session_state_store = merge_session_state_update(
         session_state_store,

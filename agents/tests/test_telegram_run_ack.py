@@ -7,7 +7,6 @@ import pytest
 from agno.media import Image
 from agno.run.agent import RunErrorEvent, RunEvent
 
-from courtpay_agents.agent.execution.interceptor import _write_confirmation_block
 from courtpay_agents.telegram_bot import agent_run
 
 
@@ -124,11 +123,7 @@ async def test_tool_calls_are_streamed_to_the_chat():
 @pytest.mark.asyncio
 async def test_failed_tool_envelope_is_not_shown_as_success():
     """MCP failure envelopes (dict, JSON, Python repr) must display as failed."""
-    gate_result = str(
-        _write_confirmation_block(
-            "settle_all_debts", SimpleNamespace(_write_confirmed=False)
-        )
-    )
+    gate_result = "{'success': False, 'message': 'blocked', 'data': None}"
     for result in (
         {"success": False, "message": "blocked"},
         '{"success": false, "message": "blocked"}',
